@@ -36,6 +36,8 @@ input,select,textarea{display:block;width:100%;min-height:48px;margin-top:4px;pa
 #nav{position:sticky;bottom:0;display:flex;background:#fff;border-top:1px solid var(--line)}
 #nav button{flex:1;min-height:64px;font-weight:700;color:var(--sub);border-top:4px solid transparent}
 #nav button[aria-current]{color:var(--deep);border-top-color:var(--blue)}
+.num{display:inline-block;min-width:24px;margin-left:6px;padding:0 7px;border-radius:12px;background:#C62828;color:#fff;font-size:15px;font-style:normal;line-height:24px;text-align:center}
+.jump{display:flex;flex-wrap:wrap;margin-top:4px}.jump button{min-height:44px;margin-right:20px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media(min-width:900px){
  #app.boss{display:grid;grid-template:auto 1fr/200px 1fr}#app.boss #bar{grid-column:1/-1}
  #app.boss #nav{grid-area:2/1;position:static;flex-direction:column;border:0;border-right:1px solid var(--line);padding-top:14px}
@@ -100,16 +102,16 @@ const srvT = () => srvText().slice(11, 16), srvD = () => srvText().slice(0, 10);
 
 // ---------- 呼叫伺服器 ----------
 const NET = '沒有連上網路，這次操作沒有確認完成';
-function call(action, data) {
-  busy++; $('load').hidden = false;
+function call(action, data, quiet) {   // quiet：背景更新，不顯示進度，失敗也不打擾
+  if (!quiet) { busy++; $('load').hidden = false; }
   return new Promise((ok, no) => {
-    let end = false; const fin = (f, x) => { if (end) return; end = true; clearTimeout(t); if (!--busy) $('load').hidden = true; f(x); };
+    let end = false; const fin = (f, x) => { if (end) return; end = true; clearTimeout(t); if (!quiet && !--busy) $('load').hidden = true; f(x); };
     const t = setTimeout(() => fin(no, { msg: NET, net: true }), 30000);
     if (navigator.onLine === false) return fin(no, { msg: NET, net: true });
     const body = Object.assign({ token: token }, data);
     if (B.api) return fetch(B.api, { method: 'POST', body: JSON.stringify({ action: action, data: body }) }).then(x => x.json()).then(r => r && r.ok ? fin(ok, r.data) : fin(no, r || { msg: NET, net: true }), () => fin(no, { msg: NET, net: true }));   // LIFF：不加標頭，瀏覽器才不會先發預檢
     google.script.run.withSuccessHandler(r => r && r.ok ? fin(ok, r.data) : fin(no, r || { msg: NET, net: true })).withFailureHandler(() => fin(no, { msg: NET, net: true })).api(action, body);
-  }).catch(e => { if (e.code === 'LOGIN') { setToken(''); if (B.liff && !me) throw e; login(e.msg); } if (e.code === 'CHANGE') changePw(true); throw e; });
+  }).catch(e => { if (quiet) throw e; if (e.code === 'LOGIN') { setToken(''); if (B.liff && !me) throw e; login(e.msg); } if (e.code === 'CHANGE') changePw(true); throw e; });
 }
 function setToken(t) { token = t; store.set('token', t); }
 function setMe(m) { me = m; skew = m.ms - Date.now(); }
@@ -121,13 +123,23 @@ function frame() {
   const on = !!me && !me.must; $('app').className = on && me.role === '老闆' ? 'boss' : '';
   $('bar').hidden = !on; $('nav').hidden = !on; if (!on) return;
   $('bar').innerHTML = '<b>' + esc(B.factory) + '</b><button data-a="me">' + esc(me.name) + '</button>';
-  $('nav').innerHTML = TABS[me.role].filter(t => !me.left || t[0] === 'mine').map(t => '<button data-a="tab" data-v="' + t[0] + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + t[1] + '</button>').join('');
+  $('nav').innerHTML = TABS[me.role].filter(t => !me.left || t[0] === 'mine').map(t => '<button data-a="tab" data-v="' + t[0] + '"' + (t[0] === tab ? ' aria-current="page"' : '') + (t[0] === 'today' && nWait() ? ' aria-label="' + t[1] + '，' + nWait() + ' 筆待核准"' : '') + '>' + t[1] + (t[0] === 'today' && nWait() ? '<i class="num">' + (nWait() > 99 ? '99+' : nWait()) + '</i>' : '') + '</button>').join('');
+}
+// 待核准筆數：登入、換分頁、核准後和每分鐘更新一次
+const WAIT = [['work', '工讀生申請'], ['line', 'LINE 綁定'], ['fix', '補打卡'], ['ot', '加班確認']];
+let waits = null, waitAt = 0;
+const nOf = c => WAIT.reduce((n, w) => n + c[w[0]], 0), nWait = () => waits ? nOf(waits) : 0;
+function setWaits(c) { waits = c; waitAt = Date.now(); frame(); }
+async function askWaits() {
+  if (!me || me.role !== '老闆' || me.must || document.hidden || Date.now() - waitAt < 55000) return;
+  const who = me; waitAt = Date.now();
+  try { const c = await call('counts', {}, true); if (me === who) setWaits(c); } catch (e) { }
 }
 function go(t) { tab = t; frame(); scrollTo(0, 0); return load(); }
 async function load() {   // 讀資料再畫，切換很快時只畫最後一次
   const t = tab, n = ++epoch;
   if (!D[t] || D.key !== t + JSON.stringify(view)) $('main').innerHTML = '<p class="sub">讀取中…</p>';
-  try { const d = await LOAD[t](); if (n !== epoch || t !== tab) return; D[t] = d; D.key = t + JSON.stringify(view); $('main').innerHTML = VIEW[t](d); tick(); }
+  try { const d = await LOAD[t](); if (n !== epoch || t !== tab) return; D[t] = d; D.key = t + JSON.stringify(view); $('main').innerHTML = VIEW[t](d); tick(); if (t === 'today') setWaits(d.counts); else askWaits(); }
   catch (e) { if (n === epoch && me && e.code !== 'LOGIN' && e.code !== 'CHANGE') $('main').innerHTML = errBox(e); }
 }
 const LOAD = {
@@ -139,7 +151,7 @@ const LOAD = {
 
 // ---------- 登入 ----------
 function login(msg) {
-  me = null; epoch++; if ($('dlg').open) $('dlg').close(); frame();
+  me = null; waits = null; waitAt = 0; epoch++; if ($('dlg').open) $('dlg').close(); frame();
   if (B.liff) return liffScreen(msg);
   if (B.line) return lineScreen(msg);
   $('main').innerHTML = '<form data-f="login" style="padding-top:8vh"><h1 style="font-size:32px">' + esc(B.factory) + '</h1><p class="sub" style="margin-top:6px">' + (B.scan === 'ok' ? '已掃描，登入後就可以打卡' : '請輸入手機號碼和密碼') + '</p>'
@@ -246,12 +258,14 @@ const VIEW = {
   },
   today(t) {
     const ot = t.todo.filter(x => x.kind === 'ot'), n = f => t.list.filter(f).length;
-    return '<div class="cols"><div>' + move((t.date === t.today ? '今天 ' : '') + md(t.date), 'date', true, t.date < t.today) + '<div class="sum"><div><b>' + n(x => x.in) + '</b>已到</div><div><b>' + n(x => !x.in) + '</b>未到</div><div><b>' + n(x => x.st === '遲到') + '</b>遲到</div></div>'
+    const c = t.counts, has = WAIT.filter(w => c[w[0]]);
+    return (has.length ? '<div class="box" style="margin:0 0 20px"><b>待核准 ' + nOf(c) + ' 筆</b><div class="jump">' + has.map(w => '<button data-a="jump" data-v="w-' + w[0] + '">' + w[1] + ' ' + c[w[0]] + '</button>').join('') + '</div></div>' : '')
+      + '<div class="cols"><div>' + move((t.date === t.today ? '今天 ' : '') + md(t.date), 'date', true, t.date < t.today) + '<div class="sum"><div><b>' + n(x => x.in) + '</b>已到</div><div><b>' + n(x => !x.in) + '</b>未到</div><div><b>' + n(x => x.st === '遲到') + '</b>遲到</div></div>'
       + (t.list.length ? t.list.map(x => '<button class="row" data-a="day" data-n="' + esc(x.no) + '" data-d="' + t.date + '"><span><b>' + esc(x.name) + '</b><span class="sub" style="display:block">' + (span(x) || '&nbsp;') + '</span></span><span class="r">' + st(x.st) + '</span></button>').join('') + '<p class="sub" style="margin-top:10px">點員工可以修改打卡時間。</p>' : '<p>還沒有員工，請到「設定」新增。</p>')
-      + '</div><div>' + (t.lines.length ? '<h2>LINE 綁定審核</h2><p class="sub">請先當面確認是本人的 LINE，再按核准。</p>' + t.lines.map(q => '<div class="row" style="flex-wrap:wrap"><span><b>' + esc(q.name) + '</b> <span class="sub">' + esc(q.tel || q.no) + '</span><span style="display:block">LINE：' + esc(q.line) + '</span><span class="sub">' + esc(q.time.slice(0, 16)) + '</span></span><span class="r" style="display:flex"><button class="btn s" data-a="okline" data-n="' + esc(q.no) + '" data-v="' + esc(q.id) + '">核准</button><button class="btn s g" style="margin-left:8px" data-a="noline" data-n="' + esc(q.no) + '" data-v="' + esc(q.id) + '">不核准</button></span></div>').join('') : '')
-      + (t.works.length ? '<h2>工讀生申請</h2><p class="sub">請先確認是本人，再按處理。</p>' + t.works.map(w => '<div class="row"><span><b>' + esc(w.name) + '</b> <span class="sub">' + esc(w.tel) + '</span><span style="display:block">LINE：' + esc(w.line) + (w.old ? '，<span class="bl">以前來過</span>' : '') + '</span></span><button class="btn s" data-a="dowork" data-v="' + esc(w.id) + '">處理</button></div>').join('') : '')
-      + (t.fixes.length ? '<h2>補打卡審核</h2>' + t.fixes.map(f => '<div class="row" style="flex-wrap:wrap"><span><b>' + esc(f.name) + '</b> ' + md(f.date) + ' ' + esc(f.type) + ' ' + esc(f.time) + '<span class="sub" style="display:block">' + esc(f.reason) + '</span></span><span class="r" style="display:flex"><button class="btn s" data-a="okfix" data-v="' + esc(f.id) + '">核准</button><button class="btn s g" style="margin-left:8px" data-a="nofix" data-v="' + esc(f.id) + '">不核准</button></span></div>').join('') : '')
-      + '<h2>待處理</h2>' + (t.todo.length ? (ot.length > 1 ? '<button class="btn g" data-a="okall">' + ot.length + ' 筆加班全部照打卡時間確認</button>' : '') + t.todo.map(x => '<div class="row"><span><b>' + esc(x.name) + '</b> ' + md(x.date) + '<span class="sub" style="display:block">' + esc(x.text) + '</span></span><button class="btn s ' + (x.kind === 'ot' ? '' : 'w') + '" data-a="day" data-n="' + esc(x.no) + '" data-d="' + x.date + '">' + (x.kind === 'ot' ? '確認' : '處理') + '</button></div>').join('') : '<p>沒有待處理的異常。</p>') + '</div></div>';
+      + '</div><div>' + (t.lines.length ? '<h2 id="w-line">LINE 綁定審核</h2><p class="sub">請先當面確認是本人的 LINE，再按核准。</p>' + t.lines.map(q => '<div class="row" style="flex-wrap:wrap"><span><b>' + esc(q.name) + '</b> <span class="sub">' + esc(q.tel || q.no) + '</span><span style="display:block">LINE：' + esc(q.line) + '</span><span class="sub">' + esc(q.time.slice(0, 16)) + '</span></span><span class="r" style="display:flex"><button class="btn s" data-a="okline" data-n="' + esc(q.no) + '" data-v="' + esc(q.id) + '">核准</button><button class="btn s g" style="margin-left:8px" data-a="noline" data-n="' + esc(q.no) + '" data-v="' + esc(q.id) + '">不核准</button></span></div>').join('') : '')
+      + (t.works.length ? '<h2 id="w-work">工讀生申請</h2><p class="sub">請先確認是本人，再按處理。</p>' + t.works.map(w => '<div class="row"><span><b>' + esc(w.name) + '</b> <span class="sub">' + esc(w.tel) + '</span><span style="display:block">LINE：' + esc(w.line) + (w.old ? '，<span class="bl">以前來過</span>' : '') + '</span></span><button class="btn s" data-a="dowork" data-v="' + esc(w.id) + '">處理</button></div>').join('') : '')
+      + (t.fixes.length ? '<h2 id="w-fix">補打卡審核</h2>' + t.fixes.map(f => '<div class="row" style="flex-wrap:wrap"><span><b>' + esc(f.name) + '</b> ' + md(f.date) + ' ' + esc(f.type) + ' ' + esc(f.time) + '<span class="sub" style="display:block">' + esc(f.reason) + '</span></span><span class="r" style="display:flex"><button class="btn s" data-a="okfix" data-v="' + esc(f.id) + '">核准</button><button class="btn s g" style="margin-left:8px" data-a="nofix" data-v="' + esc(f.id) + '">不核准</button></span></div>').join('') : '')
+      + '<h2 id="w-ot">待處理</h2>' + (t.todo.length ? (ot.length > 1 ? '<button class="btn g" data-a="okall">' + ot.length + ' 筆加班全部照打卡時間確認</button>' : '') + t.todo.map(x => '<div class="row"><span><b>' + esc(x.name) + '</b> ' + md(x.date) + '<span class="sub" style="display:block">' + esc(x.text) + '</span></span><button class="btn s ' + (x.kind === 'ot' ? '' : 'w') + '" data-a="day" data-n="' + esc(x.no) + '" data-d="' + x.date + '">' + (x.kind === 'ot' ? '確認' : '處理') + '</button></div>').join('') : '<p>沒有待處理的異常。</p>') + '</div></div>';
   },
   pay(m) {
     const bad = m.list.reduce((s, x) => s + x.issues.length, 0), sum = m.list.reduce((s, x) => s + x.amount, 0), W = m.list.filter(x => x.warn.length);
@@ -389,7 +403,7 @@ async function exportPay() {
 
 // ---------- 按鈕與表單 ----------
 const ACT = {
-  reload: () => load(), uncover: () => { $('cover').innerHTML = ''; }, shut: shut, tab: v => go(v),
+  reload: () => load(), uncover: () => { $('cover').innerHTML = ''; }, shut: shut, tab: v => go(v), jump: v => { const h = $(v); if (h) h.scrollIntoView(); },
   ym: v => { view.ym = addYm(view.ym, +v); load(); }, date: v => { view.date = addDay(view.date, +v); load(); },
   me: () => sheet(esc(me.name), (me.tel ? '<p class="sub">手機：' + esc(me.tel) + '</p>' : '') + (me.left ? '<p style="margin-top:8px">已於 ' + esc(me.left) + ' 離職，60 天內可以查看紀錄。</p><button class="btn" style="margin-top:14px" data-a="work">再次申請打工</button>' : '') + (me.line ? '<p class="sub">LINE：' + esc(me.line) + '</p>' : '<button class="btn g" style="margin-top:16px" data-a="cpw">更改密碼</button>') + '<button class="btn g" style="margin-top:12px" data-a="out">登出</button>'),
   cpw: () => changePw(false), out: () => { setToken(''); login(); },
@@ -439,6 +453,7 @@ document.addEventListener('submit', async e => {
   try { await FORM[k](f); } catch (x) { if (er) er.textContent = x.msg || NET; if (!x.msg) console.error(x); } b.disabled = false;
 });
 setInterval(() => { if (B) tick(); }, 500);
+setInterval(askWaits, 60000); document.addEventListener('visibilitychange', askWaits);
 
 async function start(boot) {
   timers.forEach(clearInterval); timers = []; B = boot; D = {}; me = null; gateD = null; lastTok = ''; epoch++; shut(); $('cover').innerHTML = ''; $('app').hidden = false; frame();

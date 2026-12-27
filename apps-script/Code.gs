@@ -3,7 +3,7 @@
  * 所有時間、權限、薪水都在這裡判斷，手機畫面只負責顯示。
  * 名稱結尾有底線 _ 的函式，網頁無法直接呼叫。
  */
-const VERSION = '2.0.0-beta1';
+const VERSION = '2.0.0-beta2';
 const TZ = 'Asia/Taipei';
 const QR_SEC = 30;        // 門口 QR code 幾秒換一次
 const PASS_SEC = 300;     // 掃描後幾秒內要完成打卡
@@ -377,6 +377,16 @@ const mine_ = e => {
   return { no: e['工號'], tel: tel_(e['手機']), left: active_(e) ? '' : e['離職日'], name: e['姓名'], role: e['角色'], must: e['須改密碼'] === '是' && !byLine_(e), line: byLine_(e) ? e['LINE名稱'] || 'LINE' : '', ms: now.ms, date: now.date, type: dayType_(now.date), in: r ? r['上班'] : '', out: r ? r['下班'] : '', todo: m ? m.issues.filter(i => i.kind === 'punch') : [], shift: cfg_().raw['上班時間'] + '–' + cfg_().raw['下班時間'] };
 };
 
+function todo_(now) {   // 上月和本月還沒月結的異常
+  const prev = new Date(Date.UTC(+now.ym.slice(0, 4), +now.ym.slice(5, 7) - 2, 1)).toISOString().slice(0, 7), todo = [];
+  [prev, now.ym].forEach(ym => { if (!closed_(ym).length) staffIn_(ym).forEach(e => calcMonth_(e, ym).issues.forEach(i => { if (i.kind !== 'fix' && i.date <= now.date) todo.push(i); })); });
+  return todo;
+}
+function counts_(todo) {   // 等老闆核准的筆數；漏打卡是要修正，不算在內
+  const wait = t => rows_(t).filter(x => x['狀態'] === '待審核').length;
+  return { line: rows_('員工').filter(e => lineAsk_(e)).length, work: wait('工讀申請'), fix: wait('補打卡'), ot: todo.filter(i => i.kind === 'ot').length };
+}
+
 const API_ = {
   // ----- 不用登入 -----
   hello() { return { factory: cfg_().name, version: VERSION }; },
@@ -541,12 +551,12 @@ const API_ = {
       const st = a1 && b1 ? (x.late ? '遲到' : x.early ? '早退' : '已下班') : a1 ? (d < now.date ? '缺下班' : lateIn ? '遲到' : '上班中') : b1 ? '缺上班' : type !== '平日' ? '休息' : d < now.date ? '未打卡' : '還沒到';
       return { no: e['工號'], tel: tel_(e['手機']), name: e['姓名'], in: a1 || '', out: b1 || '', st: st };
     });
-    const prev = new Date(Date.UTC(+now.ym.slice(0, 4), +now.ym.slice(5, 7) - 2, 1)).toISOString().slice(0, 7), todo = [];
-    [prev, now.ym].forEach(ym => { if (!closed_(ym).length) staffIn_(ym).forEach(e => calcMonth_(e, ym).issues.forEach(i => { if (i.kind !== 'fix' && i.date <= now.date) todo.push(i); })); });
+    const todo = todo_(now);
     const names = {}; rows_('員工').forEach(e => names[e['工號']] = e['姓名']);
-    return { date: d, today: now.date, type: type, list: list, todo: todo, lines: rows_('員工').filter(e => lineAsk_(e)).map(e => { const q = lineAsk_(e); return { no: e['工號'], tel: tel_(e['手機']), name: e['姓名'], id: q.id, line: q.name, time: q.time }; }),
+    return { date: d, today: now.date, type: type, list: list, todo: todo, counts: counts_(todo), lines: rows_('員工').filter(e => lineAsk_(e)).map(e => { const q = lineAsk_(e); return { no: e['工號'], tel: tel_(e['手機']), name: e['姓名'], id: q.id, line: q.name, time: q.time }; }),
       works: rows_('工讀申請').filter(w => w['狀態'] === '待審核').map(w => { const o = rows_('員工').filter(e => e['角色'] === '員工' && !active_(e) && (e['LINE'] === w['LINE'] || tel_(e['手機']) === tel_(w['手機']))).pop(); return { id: w['編號'], name: w['姓名'], tel: tel_(w['手機']), line: w['LINE名稱'], time: w['時間'], old: o ? { name: o['姓名'], from: o['到職日'], to: o['離職日'], rate: o['評價'], memo: o['註記'] } : null }; }), fixes: rows_('補打卡').filter(f => f['狀態'] === '待審核').map(f => Object.assign(fixOut_(f), { name: names[f['工號']] || f['工號'] })) };
   },
+  counts(a) { auth_(a.token, '老闆'); return counts_(todo_(now_())); },   // 「管理」旁邊的待核准筆數
   doLine(a) {   // 核准或拒絕 LINE 綁定
     return locked_(() => {
       const b = auth_(a.token, '老闆'), e = emp_(a.no), q = e && lineAsk_(e);
