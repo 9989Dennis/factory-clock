@@ -155,11 +155,20 @@ const LOAD = {
 function login(msg) {
   me = null; waits = null; waitAt = 0; epoch++; shut(); frame();
   if (B.liff) return liffScreen(msg);
+  if (store.get('pc')) return pcScreen(msg);
   if (B.line) return lineScreen(msg);
   $('main').innerHTML = '<form data-f="login" style="padding-top:8vh"><h1 style="font-size:32px">' + esc(B.factory) + '</h1><p class="sub" style="margin-top:6px">' + (B.scan === 'ok' ? '已掃描，登入後就可以打卡' : '請輸入手機號碼和密碼') + '</p>'
     + '<label for="no">手機號碼（老闆請輸入 BOSS）</label><input id="no" name="username" autocomplete="username" autocapitalize="characters" value="' + esc(store.get('no')) + '"><label for="pw">密碼</label><input id="pw" type="password" name="password" autocomplete="current-password"><p class="err" id="err" role="alert">' + esc(msg) + '</p><button class="btn" style="margin-top:14px">登入</button><p class="sub" style="margin-top:18px">忘記密碼請找老闆重設。</p></form>';
 }
 const BOSSIN = '<details style="margin-top:40px"><summary class="sub" style="padding:12px 0;cursor:pointer">老闆登入</summary><form data-f="login"><label for="no">帳號</label><input id="no" name="username" autocomplete="username" autocapitalize="characters" value="BOSS"><label for="pw">密碼</label><input id="pw" type="password" name="password" autocomplete="current-password"><p class="err" id="err" role="alert"></p><button class="btn g" style="margin-top:14px">登入</button></form></details>';
+// 工廠的打卡電腦：給沒有手機的員工，用帳號密碼登入後直接打卡
+const onPc = () => !B.liff && !!store.get('pc') && !!me && me.role === '員工' && me.pw;
+function pcScreen(msg) {
+  $('main').innerHTML = '<form data-f="login" autocomplete="off" style="padding-top:8vh"><h1 style="font-size:32px">' + esc(B.factory) + '</h1><p class="sub" style="margin-top:6px">打卡電腦，登入後就可以打卡</p><label for="no">手機號碼或帳號</label><input id="no" autocomplete="off" autocapitalize="characters"><label for="pw">密碼</label><input id="pw" type="password" autocomplete="new-password"><p class="err" id="err" role="alert">' + esc(msg) + '</p><button class="btn" style="margin-top:14px">登入</button><p class="sub" style="margin-top:18px">忘記密碼請找老闆重設。有手機的員工請用手機掃描門口的 QR code。</p></form>';
+  $('no').focus();
+}
+const leavePc = () => { setToken(''); $('cover').innerHTML = ''; login(); };
+let touch = 0; ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { touch = Date.now(); }));
 // 在 LINE 裡打開（LIFF）：LINE 直接告訴伺服器是誰，不用按登入
 function liffScreen(msg) { $('main').innerHTML = '<div style="padding-top:8vh"><h1 style="font-size:32px">' + esc(B.factory) + '</h1>' + (msg ? '<div class="box" role="alert">' + esc(msg) + '</div>' : '') + '<button class="btn line" style="margin-top:24px" data-a="liffin">用 LINE 登入</button>' + BOSSIN + '</div>'; }
 async function liffIn(click) {
@@ -227,7 +236,7 @@ const ORANGE = ['缺下班', '缺上班', '未打卡', '待確認'];
 const st = s => '<span class="' + (ORANGE.indexOf(s) >= 0 ? 'or' : s === '上班中' ? 'bl' : '') + '">' + esc(s) + '</span>';
 const span = d => d.in || d.out ? esc(d.in || '--:--') + ' – ' + esc(d.out || '--:--') : '';
 function dayRow(d, act, no) {
-  const right = d.in && d.out ? h2(d.reg + (d.total || d.ot || 0)) + ' 時' : '', note = [d.type !== '平日' ? d.type : '', d.edited ? '已修改' : ''].filter(Boolean).join('，');
+  const right = d.in && d.out ? h2(d.reg + (d.total || d.ot || 0)) + ' 時' : '', note = [d.type !== '平日' ? d.type : '', d.src ? '電腦打卡' : '', d.edited ? '已修改' : ''].filter(Boolean).join('，');
   return '<button class="day' + (d.in || d.out || d.st ? '' : ' off') + '" data-a="' + act + '" data-d="' + d.date + '" data-n="' + esc(no || '') + '"><b>' + md(d.date) + '</b><span>' + span(d) + (note ? '<span class="sub" style="display:block">' + esc(note) + '</span>' : '') + '</span><span class="r">' + (right ? '<b>' + right + '</b><br>' : '') + st(d.st) + '</span></button>';
 }
 const payLines = (L, amt) => L.map(l => line(esc(l.name), money(l.v.toFixed(2)), esc(l.note))).join('') + line('<b>應發金額</b>', '<span style="font-size:24px">' + money(amt) + ' 元</span>', '合計後無條件進位到元');
@@ -243,10 +252,11 @@ const VIEW = {
       + (p.on ? '<div class="pair"><button class="btn" data-a="' + (d.bot ? 'botpoll' : 'sendpoll') + '" data-v="' + esc(p.id) + '"' + (p.link || !p.ask ? '' : ' disabled') + '>' + (d.bot ? p.sent ? (p.ask ? '提醒還沒回的人' : '再發一次') : '發送 LINE 通知' : '傳到 LINE') + '</button>' + (p.ask ? '<button class="btn w" data-a="endpoll" data-v="' + esc(p.id) + '">結束回覆</button>' : '') + '</div>' + (d.bot ? '<button class="btn g" style="margin-top:10px" data-a="sendpoll" data-v="' + esc(p.id) + '">改貼到 LINE 群組</button>' : '') + (p.link || !p.ask ? '' : '<p class="sub" style="margin-top:8px">請先在「設定」填 LIFF 網址，才能傳連結。員工也可以自己打開「通知」回覆。</p>') : '') + '</div>').join('') : '<p style="margin-top:14px">還沒有通知。例如：明天 9 點加班。</p>');
   },
   punch(m) {
-    const can = passEnd > Date.now(), inn = !!m.in, out = !!m.out;
+    const pc = onPc(), can = pc || passEnd > Date.now(), inn = !!m.in, out = !!m.out;
     return '<p style="text-align:center"><b>' + md(m.date) + '</b>，' + esc(m.type) + '</p><div class="clock" id="clk"></div>'
       + '<div class="io"><div>上班<b>' + (esc(m.in) || '--:--') + '</b></div><div>下班<b>' + (esc(m.out) || '--:--') + '</b></div></div>'
-      + (can ? '<div class="punch">' + (inn || out ? '<button data-a="punch" data-v="下班"' + (out ? ' class="g"' : '') + '>' + (out ? '重新打下班卡' : '下班') + '</button>' : '<button data-a="punch" data-v="上班">上班</button><button class="g" data-a="punch" data-v="下班">下班</button>') + '</div><p class="sub" id="left" style="text-align:center;margin-top:12px"></p>'
+      + (can ? '<div class="punch">' + (inn || out ? '<button data-a="punch" data-v="下班"' + (out ? ' class="g"' : '') + '>' + (out ? '重新打下班卡' : '下班') + '</button>' : '<button data-a="punch" data-v="上班">上班</button><button class="g" data-a="punch" data-v="下班">下班</button>') + '</div>' + (pc ? '<button class="btn g" style="margin-top:20px" data-a="out">登出</button>' : '<p class="sub" id="left" style="text-align:center;margin-top:12px"></p>')
+        : me && me.pw && !B.liff && B.line ? '<div class="box">請到工廠的打卡電腦登入打卡。這台電腦沒有登記，只能查看紀錄。</div>'
         : B.liff ? '<button class="scan" data-a="scanqr">' + SCAN + '<h1>' + (passEnd ? '已過期，重新掃描' : '掃描 QR code') + '</h1><p>對準門口的螢幕</p></button>'
         : '<div class="scan">' + SCAN + '<h1>' + (passEnd || B.scan === 'old' ? 'QR code 已過期' : '請掃門口的 QR code') + '</h1><p>' + (passEnd || B.scan === 'old' ? '請用手機相機重新掃描門口螢幕' : '用手機相機掃描，會自動打開打卡畫面') + '</p></div>')
       + (m.todo.length ? '<div class="box"><b>本月有 ' + m.todo.length + ' 天漏打卡</b>' + m.todo.map(t => '<div class="row" style="border-color:#F1D3AE"><span>' + md(t.date) + ' ' + esc(t.text) + '</span><button class="btn s w" data-a="fix" data-d="' + t.date + '" data-v="' + (t.kind === 'gone' ? '上下班' : t.text.indexOf('缺上班') === 0 ? '上班' : '下班') + '">申請補打卡</button></div>').join('') + '</div>' : '');
@@ -280,10 +290,11 @@ const VIEW = {
         : (bad ? '<div class="box" style="margin:0 0 12px">還有 ' + bad + ' 件異常，處理完才能月結。</div><button class="btn w" data-a="tab" data-v="today" style="margin-bottom:12px">去處理異常</button>' : '') + '<button class="btn" data-a="close"' + (bad || !m.canClose || !m.list.length ? ' disabled' : '') + '>月結</button>' + (m.canClose ? '' : '<p class="sub" style="margin-top:8px">下個月 1 日起才能月結。</p>') + '<button class="btn g" style="margin-top:12px" data-a="xlsx">匯出 Excel（試算）</button>') + '</div>';
   },
   set(d) {
-    const empRow = e => '<button class="row" data-a="emp" data-n="' + esc(e.no) + '"><span><b>' + esc(e.name) + '</b> <span class="sub">' + esc(e.tel || e.no) + '</span>' + (e.on ? (d.s.line ? '<span class="sub" style="display:block">' + (e.line ? 'LINE：' + esc(e.line) : '未綁定 LINE') + '</span>' : '') : '<span style="display:block">' + (e.rate ? '<span class="' + (e.rate === '可再找回' ? 'bl' : 'sub') + '">' + esc(e.rate) + '</span> ' : '') + '<span class="sub">' + esc(e.memo) + '</span></span>') + '</span><span class="r">' + e.type + ' ' + money(e.pay) + '</span></button>';
+    const empRow = e => '<button class="row" data-a="emp" data-n="' + esc(e.no) + '"><span><b>' + esc(e.name) + '</b> <span class="sub">' + esc(e.tel || e.no) + '</span>' + (e.on ? (d.s.line ? '<span class="sub" style="display:block">' + (e.way === '密碼' ? '電腦打卡' : e.line ? 'LINE：' + esc(e.line) : '未綁定 LINE') + '</span>' : '') : '<span style="display:block">' + (e.rate ? '<span class="' + (e.rate === '可再找回' ? 'bl' : 'sub') + '">' + esc(e.rate) + '</span> ' : '') + '<span class="sub">' + esc(e.memo) + '</span></span>') + '</span><span class="r">' + e.type + ' ' + money(e.pay) + '</span></button>';
     const c = d.s.cfg, f = (k, t, x, h) => '<label>' + t + (h ? '<span class="sub" style="display:block;font-weight:400">' + h + '</span>' : '') + '<input data-k="' + k + '" value="' + esc(c[k]) + '" ' + (x || '') + '></label>', w = (k, t) => '<label>' + t + '<select data-k="' + k + '">' + [0, 1, 2, 3, 4, 5, 6].map(i => '<option value="' + i + '"' + (String(i) === c[k] ? ' selected' : '') + '>星期' + '日一二三四五六'[i] + '</option>').join('') + '</select></label>', ta = (k, t, h) => '<label>' + t + '<span class="sub" style="display:block;font-weight:400">' + h + '</span><textarea data-k="' + k + '" rows="4">' + esc(c[k].split(',').join('\n')) + '</textarea></label>';
     return '<div class="cols"><div><h1>員工</h1>' + d.staff.filter(e => e.on).map(empRow).join('')+ '<button class="btn" style="margin-top:14px" data-a="emp">新增員工</button>' + (d.staff.some(e => !e.on) ? '<h2>已離職</h2>' + d.staff.filter(e => !e.on).sort((a, b) => (b.rate === '可再找回') - (a.rate === '可再找回')).map(empRow).join('') : '')
-      + '<h2>門口螢幕</h2>' + (d.s.gateUrl ? '<p>用門口的舊手機或平板打開這個網址。不要傳給員工，否則在家也看得到 QR code。</p><textarea id="gurl" readonly rows="3" aria-label="門口網址">' + esc(d.s.gateUrl) + '</textarea><button class="btn g" style="margin-top:10px" data-a="copy">複製門口網址</button>' : '<div class="box">還沒取得網址，請先部署成網頁應用程式。</div>') + '<button class="btn w" style="margin-top:10px" data-a="regate">更換門口網址</button></div>'
+      + '<h2>門口螢幕</h2>' + (d.s.gateUrl ? '<p>用門口的舊手機或平板打開這個網址。不要傳給員工，否則在家也看得到 QR code。</p><textarea id="gurl" readonly rows="3" aria-label="門口網址">' + esc(d.s.gateUrl) + '</textarea><button class="btn g" style="margin-top:10px" data-a="copy">複製門口網址</button>' : '<div class="box">還沒取得網址，請先部署成網頁應用程式。</div>') + '<button class="btn w" style="margin-top:10px" data-a="regate">更換門口網址</button>'
+      + (B.liff ? '' : '<h2>打卡電腦</h2><p>給沒有手機的員工，用帳號密碼登入打卡。請在工廠的電腦按一次「登記」，其他電腦不能打卡。</p>' + (store.get('pc') ? '<p class="bl" style="margin-top:8px">這台電腦已登記</p>' : '<button class="btn g" style="margin-top:10px" data-a="setpc">登記這台電腦</button>') + '<button class="btn w" style="margin-top:10px" data-a="resetpc">取消所有打卡電腦</button>') + '</div>'
       + '<form data-f="cfg"><h2 style="margin-top:0;font-size:24px">規則</h2>' + f('工廠名稱', '工廠名稱', 'maxlength="30"') + '<div class="two">' + f('休息開始', '休息開始', 'type="time"') + f('休息結束', '休息結束', 'type="time"') + w('休息日星期', '休息日') + w('例假星期', '例假') + '</div>' + f('進位分鐘', '超過幾分鐘多計 0.5 小時', 'type="number" inputmode="numeric" min="0" max="29"', '工時以 0.5 小時為單位。填 0：有多做就多計。填 10：多 11 分鐘以上才多計，10 分鐘以內不計') + f('補卡通知時間', '漏打卡 LINE 通知時間', 'type="time"', '月薪人員前一天漏打卡，這個時間以後通知一次。清空就不通知。要先設定 LINE 官方帳號，門口螢幕也要開著')
       + '<div class="lab">加班倍率<div class="sub" style="font-weight:400">前 2 小時、第 3–8 小時、休息日第 9 小時起</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:10px">' + ['加班倍率1', '加班倍率2', '加班倍率3'].map(k => '<input data-k="' + k + '" aria-label="' + k + '" value="' + esc(c[k]) + '">').join('') + '</div></div>'
       + ta('最低工資', '最低工資', '一行一年，年:月薪:時薪') + ta('國定假日', '國定假日', '一行一天，包含補假日') + f('網址', '打卡網址', '', '留空會自動取得') + f('LIFF網址', 'LIFF 網址', 'placeholder="https://liff.line.me/…"', '填了以後，門口 QR code 會在 LINE 裡打開') + '<p class="err" id="cerr" role="alert"></p><button class="btn" style="margin-top:14px">儲存規則</button><p class="sub" style="margin-top:10px">版本 ' + esc(d.s.version) + '</p></form></div>';
@@ -314,8 +325,8 @@ async function dayForm(no, date) {
 function empForm(no) {
   const e = no ? D.set.staff.find(x => x.no === no) : { type: '時薪', hire: srvD() };
   empForm.no = no || '';
-  sheet(no ? '修改員工' : '新增員工', (no && !e.on ? '<form data-f="rate"><p class="sub">' + (e.lineId ? 'LINE ID：' + esc(e.lineId) : '沒有填 LINE ID') + '</p><label for="rt">以後還要再找嗎？</label><select id="rt">' + ['', '可再找回', '不再找'].map(v => '<option value="' + v + '"' + (v === (e.rate || '') ? ' selected' : '') + '>' + (v || '還沒決定') + '</option>').join('') + '</select><label for="rm">表現註記（只有老闆看得到）</label><textarea id="rm" rows="3" maxlength="200">' + esc(e.memo) + '</textarea>' + (e.agree ? '' : '<label class="ck"><input id="ra" type="checkbox"><span>已取得本人同意，保留聯絡資料</span></label>') + '<p class="err" id="rterr" role="alert"></p><button class="btn" style="margin-top:10px">儲存評價</button></form><h2>員工資料</h2>' : '') + '<form data-f="emp"><div class="two"><label>手機號碼<input id="eno" type="tel" inputmode="numeric" maxlength="16" value="' + esc(e.tel) + '"></label><label>姓名<input id="ena" maxlength="20" value="' + esc(e.name) + '"></label><label>薪資制<select id="ety"><option' + (e.type === '時薪' ? ' selected' : '') + '>時薪</option><option' + (e.type === '月薪' ? ' selected' : '') + '>月薪</option></select></label><label>金額（元）<input id="epa" type="number" inputmode="numeric" value="' + esc(e.pay) + '"></label><label>到職日<input id="ehi" type="date" value="' + esc(e.hire) + '"></label>' + (no ? '<label>離職日<input id="ele" type="date" value="' + esc(e.leave) + '"></label>' : (D.set.s.line ? '' : '<label>初始密碼<input id="epw" autocomplete="off"></label>')) + '</div><p class="sub" style="margin-top:10px">' + (no ? '離職請填離職日，隔天起不能打卡，60 天內員工仍可查看紀錄。' : '初始密碼至少 6 個字，員工第一次登入會要求更改。') + '</p><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:10px">儲存</button></form>'
-    + (no && D.set.s.line ? (e.line ? '<h2>LINE</h2><p>已綁定：' + esc(e.line) + '</p><button class="btn w" style="margin-top:10px" data-a="unline">解除綁定</button>' : '<h2>LINE</h2><p class="sub">還沒綁定。員工用 LINE 登入並填手機號碼後，會出現在「管理」。</p>') : no ? '<form data-f="rpw"><label for="rp">重設密碼</label><input id="rp" autocomplete="off" placeholder="輸入新的初始密碼"><p class="err" id="rerr" role="alert"></p><button class="btn g" style="margin-top:10px">重設密碼</button></form>' : ''));
+  sheet(no ? '修改員工' : '新增員工', (no && !e.on ? '<form data-f="rate"><p class="sub">' + (e.lineId ? 'LINE ID：' + esc(e.lineId) : '沒有填 LINE ID') + '</p><label for="rt">以後還要再找嗎？</label><select id="rt">' + ['', '可再找回', '不再找'].map(v => '<option value="' + v + '"' + (v === (e.rate || '') ? ' selected' : '') + '>' + (v || '還沒決定') + '</option>').join('') + '</select><label for="rm">表現註記（只有老闆看得到）</label><textarea id="rm" rows="3" maxlength="200">' + esc(e.memo) + '</textarea>' + (e.agree ? '' : '<label class="ck"><input id="ra" type="checkbox"><span>已取得本人同意，保留聯絡資料</span></label>') + '<p class="err" id="rterr" role="alert"></p><button class="btn" style="margin-top:10px">儲存評價</button></form><h2>員工資料</h2>' : '') + '<form data-f="emp"><div class="two"><label>手機號碼<input id="eno" type="tel" inputmode="numeric" maxlength="16" value="' + esc(e.tel) + '"></label><label>姓名<input id="ena" maxlength="20" value="' + esc(e.name) + '"></label><label>薪資制<select id="ety"><option' + (e.type === '時薪' ? ' selected' : '') + '>時薪</option><option' + (e.type === '月薪' ? ' selected' : '') + '>月薪</option></select></label><label>金額（元）<input id="epa" type="number" inputmode="numeric" value="' + esc(e.pay) + '"></label><label>到職日<input id="ehi" type="date" value="' + esc(e.hire) + '"></label>' + (no ? '<label>離職日<input id="ele" type="date" value="' + esc(e.leave) + '"></label>' : (D.set.s.line ? '' : '<label>初始密碼<input id="epw" autocomplete="off"></label>')) + '</div>' + (D.set.s.line ? '<label for="ewy">打卡方式</label><select id="ewy"><option value="">手機，用 LINE 掃描</option><option value="密碼"' + (e.way === '密碼' ? ' selected' : '') + '>電腦，用帳號密碼</option></select>' + (e.way === '密碼' ? '' : '<div id="ewp" hidden>' + (no ? '<p class="sub" style="margin-top:8px">改用電腦後，會解除原本的 LINE 綁定。</p>' : '<label for="eac">帳號（有填手機號碼就不用填）<span class="sub" style="display:block;font-weight:400">英文和數字，例如 A01</span></label><input id="eac" maxlength="10" autocapitalize="characters" autocomplete="off">') + '<label for="epw">初始密碼（至少 6 個字）</label><input id="epw" autocomplete="off"></div>') : '') + '<p class="sub" style="margin-top:10px">' + (no ? '離職請填離職日，隔天起不能打卡，60 天內員工仍可查看紀錄。' : D.set.s.line ? '用密碼的員工，第一次登入會要求更改密碼。' : '初始密碼至少 6 個字，員工第一次登入會要求更改。') + '</p><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:10px">儲存</button></form>'
+    + (no && D.set.s.line && e.way !== '密碼' ? (e.line ? '<h2>LINE</h2><p>已綁定：' + esc(e.line) + '</p><button class="btn w" style="margin-top:10px" data-a="unline">解除綁定</button>' : '<h2>LINE</h2><p class="sub">還沒綁定。員工用 LINE 登入並填手機號碼後，會出現在「管理」。</p>') : no ? '<form data-f="rpw"><label for="rp">重設密碼</label><input id="rp" autocomplete="off" placeholder="輸入新的初始密碼"><p class="err" id="rerr" role="alert"></p><button class="btn g" style="margin-top:10px">重設密碼</button></form>' : ''));
 }
 function itemForm(no) {
   const L = D.pay.list;
@@ -344,9 +355,10 @@ function slip(no) {
 // ---------- 打卡 ----------
 async function punch(type, again) {
   let r;
-  try { r = await call('punch', { type: type, pass: B.pass, again: !!again }); }
+  try { r = await call('punch', { type: type, pass: B.pass, pc: onPc() ? store.get('pc') : '', again: !!again }); }
   catch (e) {
     if (e.code === 'LOGIN' || e.code === 'CHANGE') return;
+    if (e.code === 'PC') { store.set('pc', ''); load(); }
     if (e.code === 'RESCAN') { passEnd = 1; load(); }
     return cover('<h1>' + (e.net ? '打卡沒有完成' : '沒有打卡') + '</h1><p>' + esc(e.net ? '沒有連上網路。連線後請看上下班時間，沒有顯示就再打一次。' : e.msg) + '</p>', true, '知道了');
   }
@@ -354,6 +366,7 @@ async function punch(type, again) {
   if (r.again) return ask('重新打下班卡？', '今天 ' + esc(r.old) + ' 已打過下班卡，要改成現在的 ' + esc(r.time) + ' 嗎？', '改成 ' + esc(r.time), () => punch('下班', true));
   setMe(r.me); D.punch = r.me; $('main').innerHTML = VIEW.punch(r.me); tick();
   cover('<h1>' + (r.dup ? esc(type) + '卡已記錄' : '已打' + esc(type) + '卡') + '</h1><div class="clock">' + esc(r.time) + '</div><p>' + esc(me.name) + (r.noIn ? '，今天沒有上班紀錄，請申請補打卡' : '') + '</p>');
+  if (onPc()) { const c = $('cover').firstChild; setTimeout(() => { if ($('cover').firstChild === c && onPc()) leavePc(); }, 8000); }   // 共用電腦，打完卡自動登出
   if (navigator.vibrate) navigator.vibrate(120);
 }
 
@@ -406,7 +419,7 @@ async function exportPay() {
 
 // ---------- 按鈕與表單 ----------
 const ACT = {
-  reload: () => load(), uncover: () => { $('cover').innerHTML = ''; }, shut: shut, tab: v => go(v), jump: v => { const h = $(v); if (h) h.scrollIntoView(); },
+  reload: () => load(), uncover: () => { const ok = $('cover').querySelector('.clock'); $('cover').innerHTML = ''; if (ok && onPc()) leavePc(); }, shut: shut, tab: v => go(v), jump: v => { const h = $(v); if (h) h.scrollIntoView(); },
   ym: v => { view.ym = addYm(view.ym, +v); load(); }, date: v => { view.date = addDay(view.date, +v); load(); },
   me: () => sheet(esc(me.name), (me.tel ? '<p class="sub">手機：' + esc(me.tel) + '</p>' : '') + (me.left ? '<p style="margin-top:8px">已於 ' + esc(me.left) + ' 離職，60 天內可以查看紀錄。</p><button class="btn" style="margin-top:14px" data-a="work">再次申請打工</button>' : '') + (me.line ? '<p class="sub">LINE：' + esc(me.line) + '</p>' : '<button class="btn g" style="margin-top:16px" data-a="cpw">更改密碼</button>') + '<button class="btn g" style="margin-top:12px" data-a="out">登出</button>'),
   cpw: () => changePw(false), out: () => { setToken(''); login(); },
@@ -426,6 +439,8 @@ const ACT = {
   close: () => ask('月結 ' + ymT(D.pay.ym) + '？', (n => n ? '還有 ' + n + ' 人沒有確認對帳。' : '')(D.pay.list.filter(x => !x.rec || x.rec.st !== '已確認').length) + '月結後這個月的打卡和薪水會鎖住，不能再修改。', '月結', () => call('close', { ym: D.pay.ym }).then(done)),
   reopen: () => ask('取消月結？', '取消後可以修改打卡，金額會用目前的薪資重新計算。', '取消月結', () => call('reopen', { ym: D.pay.ym, reason: val('why') }).then(done), '<label for="why">原因</label><input id="why" maxlength="100">'),
   regate: () => ask('更換門口網址？', '舊網址會立刻失效，門口的裝置要重新打開新網址。', '更換', () => call('resetGate').then(done)),
+  setpc: () => ask('登記這台電腦？', '登記後，帳號密碼的員工可以在這台打卡。請只登記放在工廠裡的電腦，不要登記自己的筆電。', '登記', () => call('setPc').then(r => { store.set('pc', r.pc); return done(); })),
+  resetpc: () => ask('取消所有打卡電腦？', '所有登記過的電腦都不能再打卡，要用的電腦需重新登記。', '取消登記', () => call('resetPc').then(() => { store.set('pc', ''); return done(); })),
   copy: async () => { try { await navigator.clipboard.writeText($('gurl').value); say('已複製門口網址'); } catch (e) { $('gurl').focus(); $('gurl').select(); } }
 };
 const done = async r => { shut(); await load(); if (r && r.warn) say(r.warn, true); };
@@ -437,26 +452,27 @@ const FORM = {
   rate: () => call('rate', { no: empForm.no, rate: val('rt'), memo: val('rm'), agree: !!($('ra') && $('ra').checked) }).then(done),
   item: () => call('addItem', { ym: D.pay.ym, to: val('it'), name: val('in'), num: val('iv') === '' ? 0 : +val('is') * +val('iv'), unit: val('iu') }).then(r => done().then(() => say('已新增，' + r.count + ' 人'))),
   poll: () => call('newPoll', { text: val('pt'), to: val('po'), ask: $('pa').checked, nos: Array.from($('pn').querySelectorAll('input:checked')).map(x => x.value), end: val('pe'), max: val('pm') }).then(done),
-  async login() { const no = val('no'); const r = await call('login', { no: no, pw: $('pw').value }); setToken(r.token); store.set('no', no.toUpperCase()); setMe(r.me); await enter(); },
+  async login() { const no = val('no'); const r = await call('login', { no: no, pw: $('pw').value }); setToken(r.token); touch = Date.now(); if (!store.get('pc')) store.set('no', no.toUpperCase()); setMe(r.me); await enter(); },
   async pw() { if ($('n1').value !== $('n2').value) throw { msg: '兩次輸入的新密碼不一樣' }; const r = await call('changePw', { old: $('old').value, pw: $('n1').value }); setToken(r.token); setMe(r.me); shut(); await enter(); },
   async ask() { const d = $('dlg').innerHTML; await ask.act(); if ($('dlg').open && $('dlg').innerHTML === d) shut(); },
   fix: () => call('askFix', { date: val('fd'), type: val('fk'), time: val('ft'), time2: val('ft2'), reason: val('fr') }).then(done).then(() => say('已送出申請')),
   day: () => call('editDay', { no: dayForm.cur.no, date: dayForm.cur.date, in: val('di'), out: val('do'), reason: val('dr') }).then(done),
   ot: () => call('okOt', { items: [{ no: dayForm.cur.no, date: dayForm.cur.date, min: val('om') === '' ? -1 : Math.round(+val('om') * 60) }] }).then(done),
   hol: () => call('holPay', { no: dayForm.cur.no, date: dayForm.cur.date, pay: val('hp') === '' ? '' : +val('hp') }).then(done),
-  emp: () => call('saveStaff', { isNew: !empForm.no, no: empForm.no, tel: val('eno'), name: val('ena'), type: val('ety'), pay: val('epa'), hire: val('ehi'), leave: val('ele'), pw: val('epw') }).then(done),
+  emp: () => call('saveStaff', { isNew: !empForm.no, no: empForm.no || val('eac'), way: $('ewy') ? val('ewy') : undefined, tel: val('eno'), name: val('ena'), type: val('ety'), pay: val('epa'), hire: val('ehi'), leave: val('ele'), pw: val('epw') }).then(done),
   rpw: () => call('resetPw', { no: empForm.no, pw: val('rp') }).then(done).then(() => say('密碼已重設')),
   cfg: f => { const c = {}; f.querySelectorAll('[data-k]').forEach(e => { c[e.dataset.k] = e.value; }); return call('saveSettings', { cfg: c }).then(async () => { B.factory = c['工廠名稱'].trim(); frame(); await load(); say('規則已儲存'); }); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || !ACT[b.dataset.a]) return; const p = ACT[b.dataset.a](b.dataset.v, b); if (p && p.then && b.isConnected) { b.disabled = true; p.catch(() => { }).then(() => { b.disabled = false; }); } });
 document.addEventListener('click', e => { if (e.target.closest('[data-line]')) store.set('line', (B.line.match(/[?&]nonce=(\w+)/) || [])[1] || ''); });
-document.addEventListener('change', e => { if (e.target.id === 'po') $('pn').hidden = e.target.value !== '指定'; if (e.target.id === 'fk') { const t = e.target.value === '上下班'; $('fb').hidden = !t; $('fl').textContent = t ? '上班時間' : '時間'; } if (e.target.id === 'pa') $('pq').hidden = !e.target.checked; });
+document.addEventListener('change', e => { if (e.target.id === 'po') $('pn').hidden = e.target.value !== '指定'; if (e.target.id === 'ewy' && $('ewp')) $('ewp').hidden = !e.target.value; if (e.target.id === 'fk') { const t = e.target.value === '上下班'; $('fb').hidden = !t; $('fl').textContent = t ? '上班時間' : '時間'; } if (e.target.id === 'pa') $('pq').hidden = !e.target.checked; });
 document.addEventListener('submit', async e => {
   const f = e.target, k = f.dataset.f; if (!k) return; e.preventDefault(); const b = f.querySelector('button.btn'), er = f.querySelector('.err'); if (b.disabled) return; b.disabled = true; if (er) er.textContent = '';
   try { await FORM[k](f); } catch (x) { if (er) er.textContent = x.msg || NET; if (!x.msg) console.error(x); } b.disabled = false;
 });
 setInterval(() => { if (B) tick(); }, 500);
-setInterval(askWaits, 60000); document.addEventListener('visibilitychange', askWaits);
+setInterval(askWaits, 60000); setInterval(() => { if (B && onPc() && Date.now() - touch > 60000) leavePc(); }, 5000);   // 打卡電腦 1 分鐘沒人用就登出
+ document.addEventListener('visibilitychange', askWaits);
 
 async function start(boot) {
   timers.forEach(clearInterval); timers = []; B = boot; D = {}; me = null; gateD = null; lastTok = ''; epoch++; shut(); $('cover').innerHTML = ''; $('app').hidden = false; frame();
@@ -470,7 +486,7 @@ async function start(boot) {
   }
   if (!token) return login(B.lineErr);
   $('main').innerHTML = '<p class="sub">讀取中…</p>';
-  try { setMe(await call('me')); await enter(); } catch (e) { if (e.code !== 'LOGIN') { $('main').innerHTML = '<div class="box">' + esc(e.msg || NET) + '</div><button class="btn g" style="margin-top:14px" data-a="again">再試一次</button>'; } }
+  try { setMe(await call('me')); if (onPc()) return leavePc(); await enter(); } catch (e) { if (e.code !== 'LOGIN') { $('main').innerHTML = '<div class="box">' + esc(e.msg || NET) + '</div><button class="btn g" style="margin-top:14px" data-a="again">再試一次</button>'; } }
 }
 ACT.again = () => start(B);
 /** LIFF 入口：config.js 填後台網址和 LIFF ID */

@@ -3,7 +3,7 @@
  * 所有時間、權限、薪水都在這裡判斷，手機畫面只負責顯示。
  * 名稱結尾有底線 _ 的函式，網頁無法直接呼叫。
  */
-const VERSION = '2.0.0-beta3';
+const VERSION = '2.0.0-beta4';
 const TZ = 'Asia/Taipei';
 const QR_SEC = 30;        // 門口 QR code 幾秒換一次
 const PASS_SEC = 300;     // 掃描後幾秒內要完成打卡
@@ -14,8 +14,8 @@ const EARLY_MIN = 30;     // 上班後幾分鐘內按下班，要先確認
 
 // ---------- 資料表 ----------
 const TABLES_ = {
-  '員工': ['工號', '姓名', '密碼', '鹽', '角色', '薪資制', '薪資', '到職日', '離職日', '狀態', '須改密碼', 'LINE', 'LINE名稱', 'LINE申請', '手機', 'LINE ID', '同意保留', '評價', '註記'],
-  '打卡': ['編號', '工號', '日期', '上班', '下班', '日別', '異常狀態', '加班確認', '核准加班分鐘', '假日工資', '姓名'],
+  '員工': ['工號', '姓名', '密碼', '鹽', '角色', '薪資制', '薪資', '到職日', '離職日', '狀態', '須改密碼', 'LINE', 'LINE名稱', 'LINE申請', '手機', 'LINE ID', '同意保留', '評價', '註記', '登入'],
+  '打卡': ['編號', '工號', '日期', '上班', '下班', '日別', '異常狀態', '加班確認', '核准加班分鐘', '假日工資', '姓名', '來源'],
   '補打卡': ['編號', '工號', '日期', '類別', '時間', '原因', '狀態', '處理時間'],
   '修改紀錄': ['編號', '修改人', '時間', '對象', '修改前', '修改後', '原因'],
   '月結': ['月份', '工號', '姓名', '正常工時', '平日加班', '休息日加班', '每小時工資', '應發金額', '月結時間', '明細'],
@@ -153,7 +153,7 @@ function calcMonth_(emp, ym) {
       if (miss || type !== '平日') days.push({ date: date, type: type, in: '', out: '', reg: 0, ot: 0, st: miss ? '未打卡' : '' });
       continue;
     }
-    const d = calcDay_(r['上班'], r['下班'], type, c), row = { date: date, type: type, in: r['上班'], out: r['下班'], reg: d.reg, ot: d.ot, st: '', edited: false };
+    const d = calcDay_(r['上班'], r['下班'], type, c), row = { date: date, type: type, in: r['上班'], out: r['下班'], reg: d.reg, ot: d.ot, st: '', edited: false, src: r['來源'] };
     const both = r['上班'] && r['下班'], holiday = type === '國定假日' || type === '例假';
     if (!both && (r['上班'] || r['下班'])) {
       row.st = r['上班'] ? (date === now.date ? '上班中' : '缺下班') : '缺上班';
@@ -243,7 +243,7 @@ const emp_ = no => rows_('員工').find(e => e['工號'] === no);
 const byTel_ = t => t ? rows_('員工').find(e => e['角色'] === '員工' && active_(e) && tel_(e['手機']) === t) : undefined;
 const find_ = x => byTel_(tel_(x)) || emp_(clean_(x, 20).toUpperCase());   // 員工用手機號碼找，老闆用 BOSS
 // 開啟 LINE 登入後，員工的登入只認綁定的 LINE；換綁或解除後，舊的登入立刻失效
-const byLine_ = e => e['角色'] === '員工' && lineOn_();
+const byLine_ = e => e['角色'] === '員工' && e['登入'] !== '密碼' && lineOn_();   // 沒有手機的員工，「登入」欄是「密碼」
 const key_ = e => byLine_(e) ? 'LINE|' + e['LINE'] : e['密碼'];
 function session_(e, ms) { const exp = now_().ms + (ms || (e['角色'] === '老闆' ? 1 : 180) * 864e5), b = e['工號'] + '.' + exp; return b + '.' + hmac_('s|' + b + '|' + key_(e)); }
 function auth_(token, role, view) {   // view：離職 60 天內也可以
@@ -256,6 +256,8 @@ function auth_(token, role, view) {   // view：離職 60 天內也可以
 const qrToken_ = w => hmac_('qr|' + w).slice(0, 14);
 function qrOk_(k) { const w = Math.floor(now_().ms / 1000 / QR_SEC); return [w, w - 1].some(x => qrToken_(x) === k); }   // 前一組也收，避免剛好換碼
 function newPass_() { const b = now_().ms + '.' + Utilities.getUuid().slice(0, 8); return b + '.' + hmac_('pass|' + b).slice(0, 20); }
+/** 打卡電腦：老闆在工廠的電腦登記一次，帳號密碼的員工才能在那台打卡，在家裡登入不能打卡。 */
+function pcOk_(t) { const p = String(t || '').split('.'); prop_('secret'); return p.length === 2 && !!G_.props.PC_KEY && hmac_('pc|' + p[0] + '|' + G_.props.PC_KEY) === p[1]; }
 function usePass_(pass, no) {
   const p = String(pass || '').split('.');
   if (p.length !== 3 || hmac_('pass|' + p[0] + '.' + p[1]).slice(0, 20) !== p[2]) fail_('請先掃描門口的 QR code', 'RESCAN');
@@ -391,7 +393,7 @@ function api(action, a) {
 
 const mine_ = e => {
   const now = now_(), r = rec_(e['工號'], now.date), m = e['角色'] === '員工' ? calcMonth_(e, now.ym) : null;
-  return { no: e['工號'], tel: tel_(e['手機']), left: active_(e) ? '' : e['離職日'], name: e['姓名'], role: e['角色'], must: e['須改密碼'] === '是' && !byLine_(e), line: byLine_(e) ? e['LINE名稱'] || 'LINE' : '', ms: now.ms, date: now.date, type: dayType_(now.date), in: r ? r['上班'] : '', out: r ? r['下班'] : '', todo: m ? m.issues.filter(i => i.kind === 'punch').concat(m.gone.map(d => ({ date: d, kind: 'gone', text: '沒有打卡' }))).sort((x, y) => x.date < y.date ? -1 : 1) : [] };
+  return { no: e['工號'], tel: tel_(e['手機']), left: active_(e) ? '' : e['離職日'], name: e['姓名'], role: e['角色'], must: e['須改密碼'] === '是' && !byLine_(e), line: byLine_(e) ? e['LINE名稱'] || 'LINE' : '', pw: !byLine_(e), ms: now.ms, date: now.date, type: dayType_(now.date), in: r ? r['上班'] : '', out: r ? r['下班'] : '', todo: m ? m.issues.filter(i => i.kind === 'punch').concat(m.gone.map(d => ({ date: d, kind: 'gone', text: '沒有打卡' }))).sort((x, y) => x.date < y.date ? -1 : 1) : [] };
 };
 
 function todo_(now) {   // 上月和本月還沒月結的異常
@@ -455,6 +457,7 @@ const API_ = {
       const cache = CacheService.getScriptCache(), k = 'line:' + clean_(a.ticket, 50), raw = cache.get(k), e = find_(a.no), now = now_();
       if (!lineOn_() || !raw) fail_('等太久了，請重新用 LINE 登入', 'LINE');
       if (!e || e['角色'] !== '員工' || !active_(e)) fail_('找不到這個手機號碼，請問老闆');
+      if (e['登入'] === '密碼') fail_('這個帳號設定為用電腦打卡，請問老闆');
       if (e['LINE']) fail_('這個帳號已經綁定 LINE。換 LINE 帳號請找老闆解除綁定');
       const w = JSON.parse(raw), q = lineAsk_(e);
       if (q && q.sub !== w.sub) fail_('這個帳號已經有人申請，請找老闆確認');
@@ -493,7 +496,11 @@ const API_ = {
       const e = auth_(a.token, '員工'), no = e['工號'], type = a.type === '下班' ? '下班' : '上班', cache = CacheService.getScriptCache(), dup = 'dup:' + no + type;
       const last = cache.get(dup);
       if (last) return { time: last, type: type, dup: true, me: mine_(e) };   // 1 分鐘內只算一次
-      usePass_(a.pass, no); noClosed_(now.date);
+      if (a.pc) {
+        if (byLine_(e)) fail_('請用手機掃描門口的 QR code 打卡');
+        if (!pcOk_(a.pc)) fail_('這台電腦的登記已取消，請老闆重新設定', 'PC');
+      } else usePass_(a.pass, no);
+      noClosed_(now.date);
       const r = rec_(no, now.date) || newRec_(no, now.date);
       if (type === '上班') {
         if (r['上班']) fail_('今天 ' + r['上班'] + ' 已打過上班卡');
@@ -506,6 +513,7 @@ const API_ = {
         setTimes_(r, r['上班'], now.time);
         if (had) log_(e['姓名'], '打卡 ' + no + ' ' + now.date, before, recText_(r), '員工重新打下班卡');
       }
+      if (a.pc) r['來源'] = '電腦';
       saveRec_(r); cache.put(dup, now.time, 60);
       return { time: now.time, type: type, noIn: !r['上班'], me: mine_(e) };
     });
@@ -777,18 +785,21 @@ const API_ = {
       return {};
     });
   },
-  staff(a) { auth_(a.token, '老闆'); return rows_('員工').filter(e => e['角色'] === '員工').map(e => ({ no: e['工號'], tel: tel_(e['手機']), lineId: e['LINE ID'], agree: e['同意保留'] === '是', rate: e['評價'], memo: e['註記'], name: e['姓名'], type: e['薪資制'], pay: Number(e['薪資']), hire: e['到職日'], leave: e['離職日'], on: active_(e), line: e['LINE'] ? e['LINE名稱'] || 'LINE' : '' })); },
+  staff(a) { auth_(a.token, '老闆'); return rows_('員工').filter(e => e['角色'] === '員工').map(e => ({ no: e['工號'], tel: tel_(e['手機']), lineId: e['LINE ID'], agree: e['同意保留'] === '是', rate: e['評價'], memo: e['註記'], way: e['登入'], name: e['姓名'], type: e['薪資制'], pay: Number(e['薪資']), hire: e['到職日'], leave: e['離職日'], on: active_(e), line: e['LINE'] ? e['LINE名稱'] || 'LINE' : '' })); },
   saveStaff(a) {
     return locked_(() => {
-      const b = auth_(a.token, '老闆'), tel = tel_(a.tel), isNew = !!a.isNew, no = isNew && tel ? newNo_() : clean_(a.no, 10).toUpperCase(), name = clean_(a.name, 20), pay = Number(a.pay), type = a.type === '月薪' ? '月薪' : '時薪';
+      const b = auth_(a.token, '老闆'), tel = tel_(a.tel), isNew = !!a.isNew, byPw = a.way === '密碼', no = isNew && tel ? newNo_() : clean_(a.no, 10).toUpperCase(), name = clean_(a.name, 20), pay = Number(a.pay), type = a.type === '月薪' ? '月薪' : '時薪';
       let e = emp_(no); if (a.tel && !tel) fail_('手機號碼要是 09 開頭的 10 個數字'); const same = byTel_(tel); if (same && same !== e) fail_('這個手機號碼已經有人使用');
-      if (!/^[A-Z0-9]{1,10}$/.test(no)) fail_('請填手機號碼');
+      if (!/^[A-Z0-9]{1,10}$/.test(no)) fail_(byPw ? '請填手機號碼，或自訂帳號（英文和數字，最多 10 個字）' : '請填手機號碼'); if (isNew && isTest_(no)) fail_('DEMO 開頭是測試員工用的，請換一個帳號');
       if (isNew && e) fail_('工號 ' + no + ' 已經有人使用'); if (!isNew && (!e || e['角色'] !== '員工')) fail_('找不到這位員工');
       if (!name) fail_('請填姓名'); if (!Number.isInteger(pay) || pay <= 0 || pay > 1000000) fail_('薪資請填整數');
       if (!okDate_(a.hire)) fail_('請填到職日'); if (a.leave && (!okDate_(a.leave) || a.leave < a.hire)) fail_('離職日不正確');
       const old = e ? e['薪資制'] + ' ' + e['薪資'] + ' 元，' + e['狀態'] : '';
-      if (isNew) { const pw = lineOn_() ? Utilities.getUuid() : a.pw; checkPw_(pw); e = { '工號': no, '角色': '員工' }; setPw_(e, pw, true); }
+      const toPw = !isNew && byPw && e['登入'] !== '密碼' && lineOn_(); if (toPw) checkPw_(a.pw);
+      if (isNew) { const pw = lineOn_() && !byPw ? Utilities.getUuid() : a.pw; checkPw_(pw); e = { '工號': no, '角色': '員工' }; setPw_(e, pw, true); }
       Object.assign(e, { '姓名': name, '薪資制': type, '薪資': String(pay), '到職日': a.hire, '離職日': a.leave || '', '狀態': a.leave && a.leave < now_().date ? '停用' : '在職' }); if (tel) e['手機'] = tel;
+      if (a.way !== undefined) e['登入'] = byPw ? '密碼' : '';
+      if (toPw) { setPw_(e, a.pw, true); ['LINE', 'LINE名稱', 'LINE申請'].forEach(k => { e[k] = ''; }); log_(b['姓名'], '員工 ' + no, 'LINE 打卡', '改用電腦帳號密碼打卡', ''); }
       put_('員工', e); const txt = type + ' ' + pay + ' 元，' + e['狀態'];
       if (old !== txt) log_(b['姓名'], '員工 ' + no, old, txt, isNew ? '新增員工' : '修改員工');
       const w = minWage_(+now_().ym.slice(0, 4)), low = type === '時薪' ? w[2] : w[1];
@@ -825,6 +836,15 @@ const API_ = {
       return {};
     });
   },
+  setPc(a) {   // 把目前這台電腦登記為打卡電腦
+    return locked_(() => {
+      const b = auth_(a.token, '老闆'), P = PropertiesService.getScriptProperties(); prop_('secret');
+      if (!G_.props.PC_KEY) { G_.props.PC_KEY = Utilities.getUuid().replace(/-/g, ''); P.setProperty('PC_KEY', G_.props.PC_KEY); }
+      const id = Utilities.getUuid().slice(0, 8); log_(b['姓名'], '設定 打卡電腦', '', '已登記 ' + id, '');
+      return { pc: id + '.' + hmac_('pc|' + id + '|' + G_.props.PC_KEY) };
+    });
+  },
+  resetPc(a) { return locked_(() => { const b = auth_(a.token, '老闆'); PropertiesService.getScriptProperties().deleteProperty('PC_KEY'); G_.props = null; log_(b['姓名'], '設定 打卡電腦', '', '已取消全部登記', ''); return {}; }); },
   resetGate(a) { return locked_(() => { const b = auth_(a.token, '老闆'); PropertiesService.getScriptProperties().setProperty('gateKey', Utilities.getUuid().replace(/-/g, '')); G_.props = null; log_(b['姓名'], '設定 門口網址', '', '已更換', ''); return {}; }); }
 };
 const fixOut_ = f => ({ id: f['編號'], no: f['工號'], date: f['日期'], type: f['類別'], time: f['時間'], reason: f['原因'], st: f['狀態'] });
