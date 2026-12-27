@@ -24,6 +24,7 @@ const TABLES_ = {
   '工讀申請': ['編號', 'LINE', 'LINE名稱', '姓名', '手機', 'LINE ID', '同意保留', '時間', '狀態'],
   '薪資項目': ['編號', '月份', '工號', '姓名', '名稱', '數字', '單位', '時間'],
   '對帳': ['編號', '月份', '工號', '狀態', '金額', '說明', '時間', '回覆'],
+  '離職結清': ['編號', '工號', '姓名', '薪資制', '離職日', '月份', '金額', '明細', '結清時間', '結清人'],
   '通知': ['編號', '內容', '對象', '截止', '名額', '時間', '狀態', '已發則數', '要回覆'],
   '通知回覆': ['編號', '通知', '工號', '姓名', '回覆', '時間'],
   '設定': ['項目', '內容']
@@ -214,11 +215,35 @@ function calcMonth_(emp, ym) {
   };
 }
 const closed_ = ym => rows_('月結').filter(r => r['月份'] === ym);
-function noClosed_(date) { if (closed_(date.slice(0, 7)).length) fail_(date.slice(0, 7) + ' 已經月結，不能再修改'); }
+function noClosed_(date, no) {
+  if (closed_(date.slice(0, 7)).length) fail_(date.slice(0, 7) + ' 已經月結，不能再修改');
+  if (no && paid_(no, date.slice(0, 7))) fail_('這位員工 ' + date.slice(0, 7) + ' 的薪水已經離職結清，不能再修改');
+}
+// ---------- 離職結清 ----------
+// 結清時把那個月的計算結果存下來，月結直接用這份，金額不會再變，也不會重複付款
+const paidRows_ = () => G_['離職結清'] || (SpreadsheetApp.getActiveSpreadsheet().getSheetByName('離職結清') ? rows_('離職結清') : []);   // 還沒結清過就沒有這張表
+const paid_ = (no, ym) => paidRows_().find(r => r['工號'] === no && (!ym || r['月份'] === ym));
+const calc_ = (e, ym) => { const p = paid_(e['工號'], ym); return p ? JSON.parse(p['明細']) : calcMonth_(e, ym); };
+const nextYm_ = ym => ym.slice(5) === '12' ? (+ym.slice(0, 4) + 1) + '-01' : ym.slice(0, 5) + pad_(+ym.slice(5) + 1);
+/** 離職的人還沒付清的月份。開始使用系統以前的月份不算。 */
+function dueYms_(e) {
+  const no = e['工號'], last = e['離職日'].slice(0, 7), L = []; if (!last) return L;
+  if (G_.first === undefined) G_.first = rows_('打卡').reduce((m, r) => !m || r['日期'] < m ? r['日期'] : m, '');
+  if (!G_.first) return L;
+  const some = ym => e['薪資制'] === '月薪' || rows_('打卡').some(r => r['工號'] === no && r['日期'].slice(0, 7) === ym) || rows_('薪資項目').some(i => i['工號'] === no && i['月份'] === ym);   // 工讀生沒來的月份不用結
+  for (let ym = (e['到職日'] > G_.first ? e['到職日'] : G_.first).slice(0, 7); ym <= last; ym = nextYm_(ym)) if (!closed_(ym).length && !paid_(no, ym) && some(ym)) L.push(ym);
+  return L;
+}
+/** 最後一天的班結束才能結清：過了最後工作日，或當天已經打完上下班。 */
+function ended_(e, now) {
+  const d = e['離職日']; if (!d || d > now.date) return false; if (!live_(d, now)) return true;
+  const r = rec_(e['工號'], d); return !!(r && r['上班'] && r['下班']);
+}
+const due_ = e => dueYms_(e).map(ym => Object.assign(calcMonth_(e, ym), { ym: ym }));
 function staffIn_(ym) { return rows_('員工').filter(e => e['角色'] === '員工' && e['到職日'].slice(0, 7) <= ym && (!e['離職日'] || e['離職日'].slice(0, 7) >= ym)); }
 function month_(ym) {
   const done = closed_(ym);
-  return done.length ? { ym: ym, closed: done[0]['月結時間'], list: done.map(r => JSON.parse(r['明細'])) } : { ym: ym, closed: '', list: staffIn_(ym).map(e => calcMonth_(e, ym)) };
+  return done.length ? { ym: ym, closed: done[0]['月結時間'], list: done.map(r => JSON.parse(r['明細'])) } : { ym: ym, closed: '', list: staffIn_(ym).map(e => calc_(e, ym)) };
 }
 
 // ---------- 打卡紀錄 ----------
@@ -405,13 +430,13 @@ function api(action, a) {
 }
 
 const mine_ = e => {
-  const now = now_(), day = workDay_(e['工號'], now), r = rec_(e['工號'], day), m = e['角色'] === '員工' ? calcMonth_(e, now.ym) : null;
+  const now = now_(), day = workDay_(e['工號'], now), r = rec_(e['工號'], day), m = e['角色'] === '員工' ? calc_(e, now.ym) : null;
   return { no: e['工號'], tel: tel_(e['手機']), left: active_(e) ? '' : e['離職日'], name: e['姓名'], role: e['角色'], must: e['須改密碼'] === '是' && !byLine_(e), line: byLine_(e) ? e['LINE名稱'] || 'LINE' : '', pw: !byLine_(e), ms: now.ms, date: now.date, day: day, type: dayType_(day), in: r ? r['上班'] : '', out: r ? r['下班'] : '', until: r && r['上班'] && !r['下班'] ? now.ms + Math.max(0, WAIT_MIN - outMin_(r['上班'], now.time) + min_(r['上班'])) * 60000 : 0, todo: m ? m.issues.filter(i => i.kind === 'punch').concat(m.gone.map(d => ({ date: d, kind: 'gone', text: '沒有打卡' }))).sort((x, y) => x.date < y.date ? -1 : 1) : [] };
 };
 
 function todo_(now) {   // 上月和本月還沒月結的異常
   const prev = new Date(Date.UTC(+now.ym.slice(0, 4), +now.ym.slice(5, 7) - 2, 1)).toISOString().slice(0, 7), todo = [];
-  [prev, now.ym].forEach(ym => { if (!closed_(ym).length) staffIn_(ym).forEach(e => calcMonth_(e, ym).issues.forEach(i => { if (i.kind !== 'fix' && i.date <= now.date) todo.push(i); })); });
+  [prev, now.ym].forEach(ym => { if (!closed_(ym).length) staffIn_(ym).forEach(e => calc_(e, ym).issues.forEach(i => { if (i.kind !== 'fix' && i.date <= now.date) todo.push(i); })); });
   return todo;
 }
 function counts_(todo) {   // 老闆要處理的筆數。漏打卡如果員工已經申請補打卡，只算申請那一筆
@@ -514,7 +539,7 @@ const API_ = {
         if (byLine_(e)) fail_('請用手機掃描門口的 QR code 打卡');
         if (!pcOk_(a.pc)) fail_('這台電腦的登記已取消，請老闆重新設定', 'PC');
       } else usePass_(a.pass, no);
-      const day = type === '下班' ? workDay_(no, now, true) : now.date; noClosed_(day);
+      const day = type === '下班' ? workDay_(no, now, true) : now.date; noClosed_(day, no);
       if (e['離職日'] && day > e['離職日']) fail_('最後工作日是 ' + e['離職日'] + '，不能再打卡');
       const r = rec_(no, day) || newRec_(no, day);
       if (type === '上班') {
@@ -536,15 +561,15 @@ const API_ = {
   },
   myMonth(a) {
     const e = auth_(a.token, '員工', true); if (!okYm_(a.ym)) fail_('月份不正確');
-    const m = month_(a.ym), x = m.list.find(p => p.no === e['工號']) || calcMonth_(e, a.ym);
-    const open = !m.closed && recOpen_(a.ym), show = m.closed || open;
-    return { ym: a.ym, closed: m.closed, open: open, rec: open || recRow_(e['工號'], a.ym) ? recOut_(e['工號'], a.ym, x.amount) : null, wait: x.issues.length, days: x.days, reg: x.reg, wd: x.wd, rest: x.rest, amount: show ? x.amount : null, lines: show ? x.lines : [],
+    const m = month_(a.ym), x = m.list.find(p => p.no === e['工號']) || calc_(e, a.ym);
+    const open = !m.closed && !x.paid && recOpen_(a.ym), show = m.closed || x.paid || open;
+    return { ym: a.ym, closed: m.closed, paid: x.paid || '', open: open, rec: open || recRow_(e['工號'], a.ym) ? recOut_(e['工號'], a.ym, x.amount) : null, wait: x.issues.length, days: x.days, reg: x.reg, wd: x.wd, rest: x.rest, amount: show ? x.amount : null, lines: show ? x.lines : [],
       fixes: rows_('補打卡').filter(f => f['工號'] === e['工號'] && f['日期'].slice(0, 7) === a.ym).map(fixOut_) };
   },
   confirm(a) {   // 員工對帳：確認無誤，或寫下問題
     return locked_(() => {
       const e = auth_(a.token, '員工', true), no = e['工號'], note = clean_(a.note, 200); if (!okYm_(a.ym)) fail_('月份不正確');
-      if (closed_(a.ym).length) fail_('這個月已經月結'); if (!recOpen_(a.ym)) fail_('老闆還沒開放這個月對帳');
+      if (closed_(a.ym).length) fail_('這個月已經月結'); if (paid_(no, a.ym)) fail_('這個月的薪水已經結清'); if (!recOpen_(a.ym)) fail_('老闆還沒開放這個月對帳');
       const x = calcMonth_(e, a.ym), q = recRow_(no, a.ym) || { '編號': id_('C'), '月份': a.ym, '工號': no };
       if (a.ok) {
         if (x.issues.length) fail_('還有 ' + x.issues.length + ' 件待處理，處理完才能確認');
@@ -580,7 +605,7 @@ const API_ = {
       if (a.date > now.date || (a.date === now.date && L[0][0] === '上班' && a.time > now.time) || future_(a.date, inT, outT, now)) fail_('不能申請未來的時間');
       if (!employed_(e, a.date)) fail_('這天不在職');
       if (!why) fail_('請填原因');
-      noClosed_(a.date);
+      noClosed_(a.date, e['工號']);
       if (rows_('補打卡').some(f => f['工號'] === e['工號'] && f['日期'] === a.date && L.some(x => x[0] === f['類別']) && f['狀態'] === '待審核')) fail_('這筆已經申請過，等老闆審核中');
       L.forEach(x => put_('補打卡', { '編號': id_('F'), '工號': e['工號'], '日期': a.date, '類別': x[0], '時間': x[1], '原因': why, '狀態': '待審核', '處理時間': '' }));
       return {};
@@ -624,7 +649,7 @@ const API_ = {
       const b = auth_(a.token, '老闆'), f = rows_('補打卡').find(x => x['編號'] === a.id);
       if (!f || f['狀態'] !== '待審核') fail_('這筆申請已經處理過');
       if (a.ok) {
-        noClosed_(f['日期']);
+        noClosed_(f['日期'], f['工號']);
         const r = rec_(f['工號'], f['日期']) || newRec_(f['工號'], f['日期']), before = recText_(r);
         setTimes_(r, f['類別'] === '上班' ? f['時間'] : r['上班'], f['類別'] === '下班' ? f['時間'] : r['下班']);
         saveRec_(r); log_(b['姓名'], '打卡 ' + f['工號'] + ' ' + f['日期'], before, recText_(r), '核准補打卡：' + f['原因']);
@@ -636,7 +661,7 @@ const API_ = {
   day(a) {   // 某人某天的紀錄和修改歷史
     auth_(a.token, '老闆'); const e = emp_(a.no); if (!e || !okDate_(a.date)) fail_('找不到資料');
     const r = rec_(a.no, a.date) || {}, type = dayType_(a.date);
-    return { no: a.no, name: e['姓名'], date: a.date, type: type, closed: closed_(a.date.slice(0, 7)).length > 0, in: r['上班'] || '', out: r['下班'] || '', ot: calcDay_(r['上班'], r['下班'], type, cfg_()).ot, okOt: r['加班確認'] === '是' ? Number(r['核准加班分鐘']) : null, hol: r['假日工資'] || '',
+    return { no: a.no, name: e['姓名'], date: a.date, type: type, closed: closed_(a.date.slice(0, 7)).length > 0, paid: !!paid_(a.no, a.date.slice(0, 7)), in: r['上班'] || '', out: r['下班'] || '', ot: calcDay_(r['上班'], r['下班'], type, cfg_()).ot, okOt: r['加班確認'] === '是' ? Number(r['核准加班分鐘']) : null, hol: r['假日工資'] || '',
       logs: rows_('修改紀錄').filter(l => l['對象'] === '打卡 ' + a.no + ' ' + a.date).map(l => ({ who: l['修改人'], time: l['時間'], before: l['修改前'], after: l['修改後'], reason: l['原因'] })).reverse() };
   },
   editDay(a) {
@@ -648,7 +673,7 @@ const API_ = {
       if (!why) fail_('請填修改原因');
       if (night_(a.in, a.out) && future_(a.date, a.in, a.out, now)) fail_('跨日的下班時間還沒到');
       if (!employed_(e, a.date)) fail_('這天不在職');
-      noClosed_(a.date);
+      noClosed_(a.date, a.no);
       const r = rec_(a.no, a.date) || newRec_(a.no, a.date), before = recText_(r);
       setTimes_(r, a.in || '', a.out || ''); saveRec_(r);
       log_(b['姓名'], '打卡 ' + a.no + ' ' + a.date, before, recText_(r), why);
@@ -659,7 +684,7 @@ const API_ = {
     return locked_(() => {
       const b = auth_(a.token, '老闆'); if (!Array.isArray(a.items) || !a.items.length || a.items.length > 300) fail_('沒有要確認的加班');
       a.items.forEach(i => {
-        const r = rec_(i.no, i.date); if (!r) fail_('找不到打卡紀錄'); noClosed_(i.date);
+        const r = rec_(i.no, i.date); if (!r) fail_('找不到打卡紀錄'); noClosed_(i.date, i.no);
         const type = dayType_(i.date), ot = calcDay_(r['上班'], r['下班'], type, cfg_()).ot, m = Number(i.min);
         if (type === '國定假日' || type === '例假') fail_('假日出勤請輸入工資金額');
         if (!Number.isInteger(m) || m < 0 || m > ot) fail_('加班時數要在 0 到 ' + ot / 60 + ' 小時之間');
@@ -674,7 +699,7 @@ const API_ = {
   holPay(a) {
     return locked_(() => {
       const b = auth_(a.token, '老闆'), e = emp_(a.no), v = Number(a.pay);
-      if (!e || !okDate_(a.date)) fail_('找不到資料'); noClosed_(a.date);
+      if (!e || !okDate_(a.date)) fail_('找不到資料'); noClosed_(a.date, a.no);
       if (['國定假日', '例假'].indexOf(dayType_(a.date)) < 0) fail_('這天不是國定假日或例假');
       if (a.pay === '' || !Number.isInteger(v) || v < 0 || v > 100000) fail_('請輸入 0 以上的整數金額');
       const r = rec_(a.no, a.date) || newRec_(a.no, a.date), before = r['假日工資'] === '' ? '' : '假日工資 ' + r['假日工資'] + ' 元';
@@ -707,12 +732,48 @@ const API_ = {
       const L = rows_('員工').filter(e => nos.indexOf(e['工號']) >= 0 && e['角色'] === '員工' && e['薪資制'] === '時薪' && active_(e));
       if (!nos.length) fail_('請先勾選工讀生'); if (L.length !== nos.length) fail_('名單有變動，請重新整理再勾選'); if (!okDate_(last)) fail_('請填最後工作日');
       const names = f => L.filter(f).map(e => e['姓名']).join('、'), early = names(e => e['到職日'] > last); if (early) fail_('最後工作日不能早於到職日：' + early);
+      const done = names(e => paid_(e['工號'])); if (done) fail_('這些人已經離職結清：' + done);
       const P = rows_('打卡'), after = names(e => P.some(r => r['工號'] === e['工號'] && r['日期'] > last && (r['上班'] || r['下班']))); if (after) fail_('這些人在最後工作日之後還有打卡：' + after);
       // 人多時逐列寫入很慢，會卡住別人打卡，所以離職日整段一次寫入
       const R = L.map(e => e._r), top = Math.min.apply(null, R), g = sheet_('員工').getRange(top, TABLES_['員工'].indexOf('離職日') + 1, Math.max.apply(null, R) - top + 1, 1), V = g.getDisplayValues();
       R.forEach(r => { V[r - top][0] = last; }); g.setNumberFormat('@').setValues(V);
       log_(b['姓名'], '工讀生 ' + L.length + ' 人', '在職', '最後工作日 ' + last, '結束工讀：' + names(() => true));
       return { count: L.length };
+    });
+  },
+  settleList(a) {   // 離職結算：已設定離職的人，還沒付清的薪水
+    auth_(a.token, '老闆'); const now = now_(), S = rows_('員工').filter(e => e['角色'] === '員工' && e['離職日']), info = e => ({ no: e['工號'], tel: tel_(e['手機']), name: e['姓名'], type: e['薪資制'], leave: e['離職日'] }), done = {};
+    paidRows_().forEach(r => { const x = done[r['工號']] = done[r['工號']] || { no: r['工號'], name: r['姓名'], type: r['薪資制'], leave: r['離職日'], time: r['結清時間'], total: 0, months: [] }; x.total += Number(r['金額']); x.months.push({ ym: r['月份'], amount: Number(r['金額']), lines: JSON.parse(r['明細']).lines, closed: closed_(r['月份']).length > 0 }); });
+    return { due: S.map(e => Object.assign(info(e), { ended: ended_(e, now), months: due_(e).map(x => ({ ym: x.ym, amount: x.amount, lines: x.lines, issues: x.issues, warn: x.warn })) })).filter(x => x.months.length)
+      .map(x => Object.assign(x, { total: x.months.reduce((s, m) => s + m.amount, 0), bad: x.months.reduce((s, m) => s + m.issues.length, 0) })).sort((x, y) => x.leave < y.leave ? -1 : 1),
+      done: Object.keys(done).map(k => done[k]).sort((x, y) => x.time > y.time ? -1 : 1) };
+  },
+  settle(a) {   // 記為已結清。items: [{no, total}]，total 是老闆看到的金額，有變動就不收
+    return locked_(() => {
+      const b = auth_(a.token, '老闆'), now = now_(), items = Array.isArray(a.items) ? a.items : []; if (!items.length || items.length > 300) fail_('請先勾選要結清的人');
+      const seen = {}, L = items.map(i => {
+        const e = emp_(i.no); if (!e || e['角色'] !== '員工' || seen[i.no]) fail_('名單有變動，請重新打開'); seen[i.no] = 1;
+        if (!ended_(e, now)) fail_(e['姓名'] + ' 最後一天的班還沒結束，還不能結清');
+        const M = due_(e), n = M.reduce((s, x) => s + x.issues.length, 0), sum = M.reduce((s, x) => s + x.amount, 0);
+        if (!M.length) fail_(e['姓名'] + ' 已經結清'); if (n) fail_(e['姓名'] + ' 還有 ' + n + ' 件待處理，處理完才能結清');
+        if (sum !== Number(i.total)) fail_(e['姓名'] + ' 的金額剛剛有變動，請重新確認'); if (sum < 0) fail_(e['姓名'] + ' 的扣款超過應領金額，請檢查薪資項目');
+        return { e: e, M: M, sum: sum };
+      });
+      const cols = table_('離職結清'), out = []; delete G_['離職結清'];
+      L.forEach(x => x.M.forEach(m => { const o = { '編號': id_('S'), '工號': x.e['工號'], '姓名': x.e['姓名'], '薪資制': x.e['薪資制'], '離職日': x.e['離職日'], '月份': m.ym, '金額': m.amount, '明細': JSON.stringify(Object.assign({}, m, { paid: now.text })), '結清時間': now.text, '結清人': b['姓名'] }; out.push(cols.map(c => String(o[c]))); }));
+      const s = sheet_('離職結清'), top = s.getLastRow() + 1; if (top + out.length > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), out.length + 50);
+      s.getRange(top, 1, out.length, cols.length).setNumberFormat('@').setValues(out);
+      const total = L.reduce((n, x) => n + x.sum, 0); log_(b['姓名'], '離職結清 ' + L.length + ' 人', '', '已結清，共 ' + total + ' 元', L.map(x => x.e['姓名'] + ' ' + x.sum).join('、'));
+      return { count: L.length, total: total };
+    });
+  },
+  unsettle(a) {   // 按錯時取消
+    return locked_(() => {
+      const b = auth_(a.token, '老闆'), why = clean_(a.reason, 100), L = paidRows_().filter(r => r['工號'] === a.no); if (!L.length) fail_('這位員工還沒結清'); if (!why) fail_('請填取消原因');
+      const c = L.find(r => closed_(r['月份']).length); if (c) fail_(c['月份'] + ' 已經月結，要先取消那個月的月結');
+      const text = L.map(r => r['月份'] + ' ' + r['金額'] + ' 元').join('、'), name = L[0]['姓名'];
+      L.map(r => r._r).sort((x, y) => y - x).forEach(n => sheet_('離職結清').deleteRow(n)); delete G_['離職結清'];
+      log_(b['姓名'], '離職結清 ' + name, text, '取消結清', why); return {};
     });
   },
   rate(a) {   // 離職後的評價，只有老闆看得到
@@ -730,6 +791,7 @@ const API_ = {
       if (!okYm_(a.ym)) fail_('月份不正確'); if (closed_(a.ym).length) fail_('這個月已經月結，不能再修改'); if (!name) fail_('請填項目名稱');
       if (unit === '月' ? !(num > 0 && num <= 24 && Math.abs(num * 100 - Math.round(num * 100)) < 1e-6) : !(Number.isInteger(num) && num !== 0 && Math.abs(num) <= 10000000)) fail_(unit === '月' ? '月數請填 0.01 到 24' : '金額請填整數');
       let L = staffIn_(a.ym).filter(e => bulk ? a.to === '全部' || e['薪資制'] === a.to : e['工號'] === a.to); if (!L.length) fail_('這個月沒有符合的員工');
+      L = L.filter(e => !paid_(e['工號'], a.ym)); if (!L.length) fail_('已經離職結清，不能再修改');
       if (onlyM) { L = L.filter(e => e['薪資制'] === '月薪'); if (!L.length) fail_('年終和「幾個月本薪」只給月薪員工'); }
       if (bulk) L = L.filter(e => !rows_('薪資項目').some(i => i['月份'] === a.ym && i['工號'] === e['工號'] && i['名稱'] === name));   // 重按一次不會加兩筆
       if (!L.length) fail_('這些員工都已經有「' + name + '」');
@@ -740,7 +802,7 @@ const API_ = {
   },
   delItem(a) {
     return locked_(() => {
-      const b = auth_(a.token, '老闆'), i = rows_('薪資項目').find(x => x['編號'] === a.id); if (!i) fail_('這個項目已經刪除'); if (closed_(i['月份']).length) fail_('這個月已經月結，不能再修改');
+      const b = auth_(a.token, '老闆'), i = rows_('薪資項目').find(x => x['編號'] === a.id); if (!i) fail_('這個項目已經刪除'); noClosed_(i['月份'] + '-01', i['工號']);
       sheet_('薪資項目').deleteRow(i._r); delete G_['薪資項目']; log_(b['姓名'], '薪資項目 ' + i['月份'], i['姓名'] + ' ' + i['名稱'] + ' ' + i['數字'] + i['單位'], '已刪除', '');
       return {};
     });
@@ -816,7 +878,7 @@ const API_ = {
       return {};
     });
   },
-  staff(a) { auth_(a.token, '老闆'); return rows_('員工').filter(e => e['角色'] === '員工').map(e => ({ no: e['工號'], tel: tel_(e['手機']), lineId: e['LINE ID'], agree: e['同意保留'] === '是', rate: e['評價'], memo: e['註記'], way: e['登入'], name: e['姓名'], type: e['薪資制'], pay: Number(e['薪資']), hire: e['到職日'], leave: e['離職日'], on: active_(e), line: e['LINE'] ? e['LINE名稱'] || 'LINE' : '' })); },
+  staff(a) { auth_(a.token, '老闆'); return rows_('員工').filter(e => e['角色'] === '員工').map(e => ({ no: e['工號'], tel: tel_(e['手機']), lineId: e['LINE ID'], agree: e['同意保留'] === '是', rate: e['評價'], memo: e['註記'], way: e['登入'], name: e['姓名'], type: e['薪資制'], pay: Number(e['薪資']), hire: e['到職日'], leave: e['離職日'], on: active_(e), due: e['離職日'] ? dueYms_(e).length : 0, paid: !!paid_(e['工號']), line: e['LINE'] ? e['LINE名稱'] || 'LINE' : '' })); },
   saveStaff(a) {
     return locked_(() => {
       const b = auth_(a.token, '老闆'), tel = tel_(a.tel), isNew = !!a.isNew, byPw = a.way === '密碼', no = isNew && tel ? newNo_() : clean_(a.no, 10).toUpperCase(), name = clean_(a.name, 20), pay = Number(a.pay), type = a.type === '月薪' ? '月薪' : '時薪';
@@ -825,6 +887,7 @@ const API_ = {
       if (isNew && e) fail_('工號 ' + no + ' 已經有人使用'); if (!isNew && (!e || e['角色'] !== '員工')) fail_('找不到這位員工');
       if (!name) fail_('請填姓名'); if (!Number.isInteger(pay) || pay <= 0 || pay > 1000000) fail_('薪資請填整數');
       if (!okDate_(a.hire)) fail_('請填到職日'); if (a.leave && (!okDate_(a.leave) || a.leave < a.hire)) fail_('離職日不正確');
+      if (e && paid_(no) && (type !== e['薪資制'] || pay !== Number(e['薪資']) || a.hire !== e['到職日'] || (a.leave || '') !== e['離職日'])) fail_('這位員工已經離職結清。要改薪資或日期，請先到「離職結算」取消結清');
       const old = e ? e['薪資制'] + ' ' + e['薪資'] + ' 元，' + e['狀態'] : '';
       const toPw = !isNew && byPw && e['登入'] !== '密碼' && lineOn_(); if (toPw) checkPw_(a.pw);
       if (isNew) { const pw = lineOn_() && !byPw ? Utilities.getUuid() : a.pw; checkPw_(pw); e = { '工號': no, '角色': '員工' }; setPw_(e, pw, true); }
@@ -917,13 +980,16 @@ function setupBot() {
 }
 const newNo_ = () => 'E' + Utilities.getUuid().replace(/-/g, '').slice(0, 9).toUpperCase();   // 內部編號，不顯示；換手機號碼時紀錄才不會斷
 const randPw_ = () => String(parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16) % 90000000 + 10000000);
+function table_(name) {   // 沒有這張表就建立，回傳欄位
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), cols = TABLES_[name]; if (ss.getSheetByName(name)) return cols;
+  const s = ss.insertSheet(name); s.getRange(1, 1, s.getMaxRows(), cols.length).setNumberFormat('@');
+  s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#E6F0FF'); s.setFrozenRows(1); return cols;
+}
 function install_() {
   G_ = {}; const ss = SpreadsheetApp.getActiveSpreadsheet(), P = PropertiesService.getScriptProperties();
   Object.keys(TABLES_).forEach(name => {
-    const cols = TABLES_[name], had = ss.getSheetByName(name), s = had || ss.insertSheet(name);
-    if (had) return s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#E6F0FF');   // 升級：補上新欄位的標題
-    s.getRange(1, 1, s.getMaxRows(), cols.length).setNumberFormat('@');
-    s.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#E6F0FF'); s.setFrozenRows(1);
+    const had = ss.getSheetByName(name), cols = table_(name);
+    if (had) had.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#E6F0FF');   // 升級：補上新欄位的標題
   });
   if (!P.getProperty('secret')) P.setProperty('secret', Utilities.getUuid() + Utilities.getUuid());
   if (!P.getProperty('gateKey')) P.setProperty('gateKey', Utilities.getUuid().replace(/-/g, ''));
@@ -958,7 +1024,7 @@ function clearTest() {
   if (ui.alert('清除測試資料', '會刪除 5 位「測試」員工，和填入的測試紀錄。\n現有員工的到職日會改回來，自己打的卡會保留。\n\n要開始嗎？', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
   try { const n = clearTest_(); ui.alert('已清除 ' + n + ' 筆測試紀錄。'); } catch (x) { if (!x.user) throw x; ui.alert('沒有變動：' + x.message); }
 }
-function noClosedSince_(from) { const c = rows_('月結').find(r => r['月份'] >= from.slice(0, 7)); if (c) fail_(c['月份'] + ' 已經月結，請先到「薪資」取消月結'); }
+function noClosedSince_(from) { const c = rows_('月結').find(r => r['月份'] >= from.slice(0, 7)); if (c) fail_(c['月份'] + ' 已經月結，請先到「薪資」取消月結'); const p = paidRows_().find(r => r['月份'] >= from.slice(0, 7) && !isTest_(r['工號'])); if (p) fail_(p['姓名'] + ' 已經離職結清，請先到「離職結算」取消結清'); }
 function fillTest_() {
   return locked_(() => {
     const now = now_(), P = PropertiesService.getScriptProperties(), from = testStart_(now.date), end = shift_(now.date, -1), stamp = now.text.slice(0, 16).replace(/[-:]/g, '').replace(' ', '-');
@@ -988,7 +1054,7 @@ function fillTest_() {
         out.push(fillRec_(r));
       });
     }
-    rewrite_('打卡', out); rewrite_('補打卡', fix);
+    rewrite_('打卡', out); rewrite_('補打卡', fix); if (paidRows_().length) rewrite_('離職結清', paidRows_().filter(r => !isTest_(r['工號'])));
     log_('老闆', '測試資料', '', '已填入 ' + out.length + ' 筆，備份：' + names.join('、'), '');
     return { n: out.length, backup: names.join('、') };
   });
@@ -998,7 +1064,7 @@ function clearTest_() {
     const P = PropertiesService.getScriptProperties(), hires = JSON.parse(P.getProperty('TEST_HIRE') || '{}'), mine = r => /^D/.test(r['編號']) || isTest_(r['工號']), recs = rows_('打卡'), n = recs.filter(mine).length;
     const first = recs.filter(mine).map(r => r['日期']).sort()[0]; if (first) noClosedSince_(first);
     rewrite_('打卡', recs.filter(r => !mine(r))); rewrite_('補打卡', rows_('補打卡').filter(r => !mine(r)));
-    ['薪資項目', '對帳'].forEach(t => { const L = rows_(t); if (L.some(r => isTest_(r['工號']))) rewrite_(t, L.filter(r => !isTest_(r['工號']))); });
+    ['薪資項目', '對帳', '離職結清'].forEach(t => { const L = t === '離職結清' ? paidRows_() : rows_(t); if (L.some(r => isTest_(r['工號']))) rewrite_(t, L.filter(r => !isTest_(r['工號']))); });
     const staff = rows_('員工').filter(e => !isTest_(e['工號']));
     staff.forEach(e => { const h = hires[e['工號']]; if (h && e['到職日'] === h[1]) e['到職日'] = h[0]; });   // 中途自己改過到職日的就不動
     rewrite_('員工', staff); P.deleteProperty('TEST_HIRE'); log_('老闆', '測試資料', '', '已清除 ' + n + ' 筆', '');
