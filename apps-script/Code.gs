@@ -3,7 +3,7 @@
  * 所有時間、權限、薪水都在這裡判斷，手機畫面只負責顯示。
  * 名稱結尾有底線 _ 的函式，網頁無法直接呼叫。
  */
-const VERSION = '2.0.0-beta8';
+const VERSION = '2.0.0-beta9';
 const TZ = 'Asia/Taipei';
 const QR_SEC = 30;        // 門口 QR code 幾秒換一次
 const PASS_SEC = 300;     // 掃描後幾秒內要完成打卡
@@ -449,6 +449,47 @@ function counts_(todo) {   // 老闆要處理的筆數。漏打卡如果員工�
     punch: k('punch').filter(i => !rows_('補打卡').some(f => f['工號'] === i.no && f['日期'] === i.date && f['狀態'] === '待審核')).length };
 }
 
+// ---------- 老闆修改某一天 ----------
+function editDay_(b, a) {
+  const e = emp_(a.no), why = clean_(a.reason, 100), now = now_();
+  if (!e || e['角色'] !== '員工' || !okDate_(a.date)) fail_('找不到資料');
+  if (a.date > now.date) fail_('不能修改未來的日期');
+  if ((a.in && !okTime_(a.in)) || (a.out && !okTime_(a.out))) fail_('時間不正確');
+  if (!why) fail_('請填修改原因');
+  if (a.date === now.date && ((a.in && a.in > now.time) || (a.out && !night_(a.in, a.out) && a.out > now.time))) fail_('不能填還沒到的時間');
+  if (night_(a.in, a.out) && future_(a.date, a.in, a.out, now)) fail_('跨日的下班時間還沒到');
+  if (!employed_(e, a.date)) fail_('這天不在職');
+  noClosed_(a.date, a.no);
+  const r = rec_(a.no, a.date) || newRec_(a.no, a.date), before = recText_(r);
+  setTimes_(r, a.in || '', a.out || ''); saveRec_(r);
+  log_(b['姓名'], '打卡 ' + a.no + ' ' + a.date, before, recText_(r), why);
+  return {};
+}
+function okOt_(b, a) {
+  if (!Array.isArray(a.items) || !a.items.length || a.items.length > 300) fail_('沒有要確認的加班');
+  a.items.forEach(i => {
+    const r = rec_(i.no, i.date); if (!r) fail_('找不到打卡紀錄'); noClosed_(i.date, i.no);
+    const type = dayType_(i.date), ot = calcDay_(r['上班'], r['下班'], type, cfg_()).ot, m = Number(i.min);
+    if (type === '國定假日' || type === '例假') fail_('假日出勤請輸入工資金額');
+    if (!Number.isInteger(m) || m < 0 || m > ot) fail_('加班時數要在 0 到 ' + ot / 60 + ' 小時之間');
+    if (m % UNIT_) fail_('加班時數以 0.5 小時為單位');
+    const before = r['加班確認'] === '是' ? '加班 ' + r['核准加班分鐘'] + ' 分' : '加班待確認';
+    r['加班確認'] = '是'; r['核准加班分鐘'] = String(m); saveRec_(r);
+    if (before !== '加班待確認' || m !== ot) log_(b['姓名'], '打卡 ' + i.no + ' ' + i.date, before, '加班 ' + m + ' 分（打卡 ' + ot + ' 分）', clean_(i.reason, 100) || '老闆確認加班');
+  });
+  return {};
+}
+function holPay_(b, a) {
+  const e = emp_(a.no), v = Number(a.pay);
+  if (!e || !okDate_(a.date)) fail_('找不到資料'); noClosed_(a.date, a.no);
+  if (['國定假日', '例假'].indexOf(dayType_(a.date)) < 0) fail_('這天不是國定假日或例假');
+  if (a.pay === '' || !Number.isInteger(v) || v < 0 || v > 100000) fail_('請輸入 0 以上的整數金額'); if (a.check) return {};
+  const r = rec_(a.no, a.date) || newRec_(a.no, a.date), before = r['假日工資'] === '' ? '' : '假日工資 ' + r['假日工資'] + ' 元';
+  r['假日工資'] = String(v); saveRec_(r);
+  log_(b['姓名'], '打卡 ' + a.no + ' ' + a.date, before, '假日工資 ' + v + ' 元', '老闆確認假日工資');
+  return {};
+}
+
 const API_ = {
   // ----- 不用登入 -----
   hello() { return { factory: cfg_().name, version: VERSION }; },
@@ -668,51 +709,20 @@ const API_ = {
     return { no: a.no, name: e['姓名'], date: a.date, type: type, closed: closed_(a.date.slice(0, 7)).length > 0, paid: !!paid_(a.no, a.date.slice(0, 7)), in: r['上班'] || '', out: r['下班'] || '', ot: calcDay_(r['上班'], r['下班'], type, cfg_()).ot, okOt: r['加班確認'] === '是' ? Number(r['核准加班分鐘']) : null, hol: r['假日工資'] || '',
       logs: rows_('修改紀錄').filter(l => l['對象'] === '打卡 ' + a.no + ' ' + a.date).map(l => ({ who: l['修改人'], time: l['時間'], before: l['修改前'], after: l['修改後'], reason: l['原因'] })).reverse() };
   },
-  editDay(a) {
+  saveDay(a) {   // 修改打卡的畫面只有一個儲存按鈕：時間、假日工資、加班一起存
     return locked_(() => {
-      const b = auth_(a.token, '老闆'), e = emp_(a.no), why = clean_(a.reason, 100), now = now_();
-      if (!e || e['角色'] !== '員工' || !okDate_(a.date)) fail_('找不到資料');
-      if (a.date > now.date) fail_('不能修改未來的日期');
-      if ((a.in && !okTime_(a.in)) || (a.out && !okTime_(a.out))) fail_('時間不正確');
-      if (!why) fail_('請填修改原因');
-      if (a.date === now.date && ((a.in && a.in > now.time) || (a.out && !night_(a.in, a.out) && a.out > now.time))) fail_('不能填還沒到的時間');
-      if (night_(a.in, a.out) && future_(a.date, a.in, a.out, now)) fail_('跨日的下班時間還沒到');
-      if (!employed_(e, a.date)) fail_('這天不在職');
-      noClosed_(a.date, a.no);
-      const r = rec_(a.no, a.date) || newRec_(a.no, a.date), before = recText_(r);
-      setTimes_(r, a.in || '', a.out || ''); saveRec_(r);
-      log_(b['姓名'], '打卡 ' + a.no + ' ' + a.date, before, recText_(r), why);
-      return {};
+      const b = auth_(a.token, '老闆'), t = a.times, hol = a.hol !== undefined, d = { no: a.no, date: a.date }; if (!t && !hol && a.min === undefined) fail_('沒有修改');
+      if (hol) holPay_(b, Object.assign({ pay: a.hol, check: true }, d));   // 先檢查金額，才不會只存一半
+      if (t) editDay_(b, Object.assign({ in: t.in, out: t.out, reason: t.reason }, d));
+      if (hol) holPay_(b, Object.assign({ pay: a.hol }, d));
+      if (!t && a.min !== undefined) okOt_(b, { items: [Object.assign({ min: a.min }, d)] });
+      const r = rec_(a.no, a.date) || {}, type = dayType_(a.date);
+      return { ot: t && type !== '國定假日' && type !== '例假' ? calcDay_(r['上班'], r['下班'], type, cfg_()).ot : 0 };   // 改時間後加班要重新確認
     });
   },
-  okOt(a) {   // items: [{no, date, min}]
-    return locked_(() => {
-      const b = auth_(a.token, '老闆'); if (!Array.isArray(a.items) || !a.items.length || a.items.length > 300) fail_('沒有要確認的加班');
-      a.items.forEach(i => {
-        const r = rec_(i.no, i.date); if (!r) fail_('找不到打卡紀錄'); noClosed_(i.date, i.no);
-        const type = dayType_(i.date), ot = calcDay_(r['上班'], r['下班'], type, cfg_()).ot, m = Number(i.min);
-        if (type === '國定假日' || type === '例假') fail_('假日出勤請輸入工資金額');
-        if (!Number.isInteger(m) || m < 0 || m > ot) fail_('加班時數要在 0 到 ' + ot / 60 + ' 小時之間');
-        if (m % UNIT_) fail_('加班時數以 0.5 小時為單位');
-        const before = r['加班確認'] === '是' ? '加班 ' + r['核准加班分鐘'] + ' 分' : '加班待確認';
-        r['加班確認'] = '是'; r['核准加班分鐘'] = String(m); saveRec_(r);
-        if (before !== '加班待確認' || m !== ot) log_(b['姓名'], '打卡 ' + i.no + ' ' + i.date, before, '加班 ' + m + ' 分（打卡 ' + ot + ' 分）', clean_(i.reason, 100) || '老闆確認加班');
-      });
-      return {};
-    });
-  },
-  holPay(a) {
-    return locked_(() => {
-      const b = auth_(a.token, '老闆'), e = emp_(a.no), v = Number(a.pay);
-      if (!e || !okDate_(a.date)) fail_('找不到資料'); noClosed_(a.date, a.no);
-      if (['國定假日', '例假'].indexOf(dayType_(a.date)) < 0) fail_('這天不是國定假日或例假');
-      if (a.pay === '' || !Number.isInteger(v) || v < 0 || v > 100000) fail_('請輸入 0 以上的整數金額');
-      const r = rec_(a.no, a.date) || newRec_(a.no, a.date), before = r['假日工資'] === '' ? '' : '假日工資 ' + r['假日工資'] + ' 元';
-      r['假日工資'] = String(v); saveRec_(r);
-      log_(b['姓名'], '打卡 ' + a.no + ' ' + a.date, before, '假日工資 ' + v + ' 元', '老闆確認假日工資');
-      return {};
-    });
-  },
+  editDay(a) { return locked_(() => editDay_(auth_(a.token, '老闆'), a)); },
+  okOt(a) { return locked_(() => okOt_(auth_(a.token, '老闆'), a)); },
+  holPay(a) { return locked_(() => holPay_(auth_(a.token, '老闆'), a)); },
   doWork(a) {   // 核准工讀生：每次來打工都是新的一筆，以前的紀錄不會被蓋掉
     return locked_(() => {
       const b = auth_(a.token, '老闆'), w = rows_('工讀申請').find(x => x['編號'] === a.id); if (!w || w['狀態'] !== '待審核') fail_('這筆申請已經處理過');
