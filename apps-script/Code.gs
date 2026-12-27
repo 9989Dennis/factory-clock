@@ -413,9 +413,10 @@ function todo_(now) {   // 上月和本月還沒月結的異常
   [prev, now.ym].forEach(ym => { if (!closed_(ym).length) staffIn_(ym).forEach(e => calcMonth_(e, ym).issues.forEach(i => { if (i.kind !== 'fix' && i.date <= now.date) todo.push(i); })); });
   return todo;
 }
-function counts_(todo) {   // 等老闆核准的筆數；漏打卡是要修正，不算在內
-  const wait = t => rows_(t).filter(x => x['狀態'] === '待審核').length;
-  return { line: rows_('員工').filter(e => lineAsk_(e)).length, work: wait('工讀申請'), fix: wait('補打卡'), ot: todo.filter(i => i.kind === 'ot').length };
+function counts_(todo) {   // 老闆要處理的筆數。漏打卡如果員工已經申請補打卡，只算申請那一筆
+  const wait = t => rows_(t).filter(x => x['狀態'] === '待審核').length, k = t => todo.filter(i => i.kind === t);
+  return { line: rows_('員工').filter(e => lineAsk_(e)).length, work: wait('工讀申請'), fix: wait('補打卡'), ot: k('ot').length, hol: k('hol').length,
+    punch: k('punch').filter(i => !rows_('補打卡').some(f => f['工號'] === i.no && f['日期'] === i.date && f['狀態'] === '待審核')).length };
 }
 
 const API_ = {
@@ -596,7 +597,7 @@ const API_ = {
     return { date: d, today: now.date, type: type, list: list, todo: todo, counts: counts_(todo), lines: rows_('員工').filter(e => lineAsk_(e)).map(e => { const q = lineAsk_(e); return { no: e['工號'], tel: tel_(e['手機']), name: e['姓名'], id: q.id, line: q.name, time: q.time }; }),
       works: rows_('工讀申請').filter(w => w['狀態'] === '待審核').map(w => { const o = rows_('員工').filter(e => e['角色'] === '員工' && !active_(e) && (e['LINE'] === w['LINE'] || tel_(e['手機']) === tel_(w['手機']))).pop(); return { id: w['編號'], name: w['姓名'], tel: tel_(w['手機']), line: w['LINE名稱'], time: w['時間'], old: o ? { name: o['姓名'], from: o['到職日'], to: o['離職日'], rate: o['評價'], memo: o['註記'] } : null }; }), fixes: rows_('補打卡').filter(f => f['狀態'] === '待審核').map(f => Object.assign(fixOut_(f), { name: names[f['工號']] || f['工號'] })) };
   },
-  counts(a) { auth_(a.token, '老闆'); return counts_(todo_(now_())); },   // 「管理」旁邊的待核准筆數
+  counts(a) { auth_(a.token, '老闆'); return counts_(todo_(now_())); },   // 「管理」旁邊的待處理筆數
   doLine(a) {   // 核准或拒絕 LINE 綁定
     return locked_(() => {
       const b = auth_(a.token, '老闆'), e = emp_(a.no), q = e && lineAsk_(e);

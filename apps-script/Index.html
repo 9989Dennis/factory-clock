@@ -35,7 +35,7 @@ input,select,textarea{display:block;width:100%;min-height:48px;margin-top:4px;pa
 #nav{position:sticky;bottom:0;display:flex;background:#fff;border-top:1px solid var(--line)}
 #nav button{flex:1;min-height:64px;font-weight:700;color:var(--sub);border-top:4px solid transparent}
 #nav button[aria-current]{color:var(--deep);border-top-color:var(--blue)}
-.num{display:inline-block;min-width:24px;margin-left:6px;padding:0 7px;border-radius:12px;background:#C62828;color:#fff;font-size:15px;font-style:normal;line-height:24px;text-align:center}
+.num{display:inline-block;position:relative;top:-9px;min-width:26px;margin-left:3px;padding:0 7px;border-radius:12px;background:#C62828;color:#fff;font-size:16px;font-weight:700;font-style:normal;line-height:26px;text-align:center}
 .jump{display:flex;flex-wrap:wrap;margin-top:4px}.jump button{min-height:44px;margin-right:20px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media(min-width:900px){
  #app.boss{display:grid;grid-template:auto 1fr/200px 1fr}#app.boss #bar{grid-column:1/-1}
@@ -122,10 +122,10 @@ function frame() {
   const on = !!me && !me.must; $('app').className = on && me.role === '老闆' ? 'boss' : '';
   $('bar').hidden = !on; $('nav').hidden = !on; if (!on) return;
   $('bar').innerHTML = '<b>' + esc(B.factory) + '</b><button data-a="me">' + esc(me.name) + '</button>';
-  $('nav').innerHTML = TABS[me.role].filter(t => !me.left || t[0] === 'mine').map(t => '<button data-a="tab" data-v="' + t[0] + '"' + (t[0] === tab ? ' aria-current="page"' : '') + (t[0] === 'today' && nWait() ? ' aria-label="' + t[1] + '，' + nWait() + ' 筆待核准"' : '') + '>' + t[1] + (t[0] === 'today' && nWait() ? '<i class="num">' + (nWait() > 99 ? '99+' : nWait()) + '</i>' : '') + '</button>').join('');
+  $('nav').innerHTML = TABS[me.role].filter(t => !me.left || t[0] === 'mine').map(t => '<button data-a="tab" data-v="' + t[0] + '"' + (t[0] === tab ? ' aria-current="page"' : '') + (t[0] === 'today' && nWait() ? ' aria-label="' + t[1] + '，' + nWait() + ' 筆待處理"' : '') + '>' + t[1] + (t[0] === 'today' && nWait() ? '<i class="num">' + (nWait() > 99 ? '99+' : nWait()) + '</i>' : '') + '</button>').join('');
 }
-// 待核准筆數：登入、換分頁、核准後和每分鐘更新一次
-const WAIT = [['work', '工讀生申請'], ['line', 'LINE 綁定'], ['fix', '補打卡'], ['ot', '加班確認']];
+// 待處理筆數：登入、換分頁、核准後和每分鐘更新一次
+const WAIT = [['work', '工讀生申請'], ['line', 'LINE 綁定'], ['fix', '補打卡'], ['ot', '加班確認'], ['hol', '假日工資'], ['punch', '漏打卡']];
 let waits = null, waitAt = 0;
 const nOf = c => WAIT.reduce((n, w) => n + c[w[0]], 0), nWait = () => waits ? nOf(waits) : 0;
 function setWaits(c) { waits = c; waitAt = Date.now(); frame(); }
@@ -269,7 +269,7 @@ const VIEW = {
   today(t) {
     const ot = t.todo.filter(x => x.kind === 'ot'), n = f => t.list.filter(f).length;
     const c = t.counts, has = WAIT.filter(w => c[w[0]]);
-    return (has.length ? '<div class="box" style="margin:0 0 20px"><b>待核准 ' + nOf(c) + ' 筆</b><div class="jump">' + has.map(w => '<button data-a="jump" data-v="w-' + w[0] + '">' + w[1] + ' ' + c[w[0]] + '</button>').join('') + '</div></div>' : '')
+    return (has.length ? '<div class="box" style="margin:0 0 20px"><b>待處理 ' + nOf(c) + ' 筆</b><div class="jump">' + has.map(w => '<button data-a="jump" data-v="w-' + (['hol', 'punch'].indexOf(w[0]) >= 0 ? 'ot' : w[0]) + '">' + w[1] + ' ' + c[w[0]] + '</button>').join('') + '</div></div>' : '')
       + '<div class="cols"><div>' + move((t.date === t.today ? '今天 ' : '') + md(t.date), 'date', true, t.date < t.today) + '<div class="sum"><div><b>' + n(x => x.in) + '</b>已到</div><div><b>' + n(x => !x.in) + '</b>未到</div><div><b>' + n(x => x.out) + '</b>已下班</div></div>'
       + (t.list.length ? t.list.map(x => '<button class="row" data-a="day" data-n="' + esc(x.no) + '" data-d="' + t.date + '"><span><b>' + esc(x.name) + '</b><span class="sub" style="display:block">' + (span(x) || '&nbsp;') + '</span></span><span class="r">' + st(x.st) + '</span></button>').join('') + '<p class="sub" style="margin-top:10px">點員工可以修改打卡時間。</p>' : '<p>還沒有員工，請到「設定」新增。</p>')
       + '</div><div>' + (t.lines.length ? '<h2 id="w-line">LINE 綁定審核</h2><p class="sub">請先當面確認是本人的 LINE，再按核准。</p>' + t.lines.map(q => '<div class="row" style="flex-wrap:wrap"><span><b>' + esc(q.name) + '</b> <span class="sub">' + esc(q.tel || q.no) + '</span><span style="display:block">LINE：' + esc(q.line) + '</span><span class="sub">' + esc(q.time.slice(0, 16)) + '</span></span><span class="r" style="display:flex"><button class="btn s" data-a="okline" data-n="' + esc(q.no) + '" data-v="' + esc(q.id) + '">核准</button><button class="btn s g" style="margin-left:8px" data-a="noline" data-n="' + esc(q.no) + '" data-v="' + esc(q.id) + '">不核准</button></span></div>').join('') : '')
