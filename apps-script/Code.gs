@@ -708,7 +708,10 @@ const API_ = {
       if (!nos.length) fail_('請先勾選工讀生'); if (L.length !== nos.length) fail_('名單有變動，請重新整理再勾選'); if (!okDate_(last)) fail_('請填最後工作日');
       const names = f => L.filter(f).map(e => e['姓名']).join('、'), early = names(e => e['到職日'] > last); if (early) fail_('最後工作日不能早於到職日：' + early);
       const P = rows_('打卡'), after = names(e => P.some(r => r['工號'] === e['工號'] && r['日期'] > last && (r['上班'] || r['下班']))); if (after) fail_('這些人在最後工作日之後還有打卡：' + after);
-      L.forEach(e => { const old = e['離職日']; e['離職日'] = last; put_('員工', e); log_(b['姓名'], '員工 ' + e['工號'], old ? '最後工作日 ' + old : '在職', '最後工作日 ' + last, '結束工讀'); });
+      // 人多時逐列寫入很慢，會卡住別人打卡，所以離職日整段一次寫入
+      const R = L.map(e => e._r), top = Math.min.apply(null, R), g = sheet_('員工').getRange(top, TABLES_['員工'].indexOf('離職日') + 1, Math.max.apply(null, R) - top + 1, 1), V = g.getDisplayValues();
+      R.forEach(r => { V[r - top][0] = last; }); g.setNumberFormat('@').setValues(V);
+      log_(b['姓名'], '工讀生 ' + L.length + ' 人', '在職', '最後工作日 ' + last, '結束工讀：' + names(() => true));
       return { count: L.length };
     });
   },
