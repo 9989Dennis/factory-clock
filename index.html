@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>工廠打卡</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light;--blue:#1677FF;--deep:#0B57D0;--ink:#12213A;--sub:#52617A;--line:#D9E1EC;--tint:#E8F1FF;--org:#FA8C16;--orgt:#9A4A00;--orgb:#FFF3E0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:#fff;color:var(--ink);font:17px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+h1,h2,p{margin:0}h1{font-size:24px;line-height:1.25}h2{font-size:19px;margin:28px 0 6px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+.btn{display:block;width:100%;min-height:52px;padding:8px 18px;border-radius:12px;background:var(--deep);color:#fff;font-weight:700;text-align:center}
+.btn.line{background:#06C755;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;min-height:60px;text-decoration:none}.btn.g{background:var(--tint);color:var(--deep)}.btn.w{background:#fff;color:var(--orgt);border:2px solid var(--org)}.btn:disabled{opacity:.45;cursor:default}
+.btn.s{width:auto;min-height:44px;padding:4px 14px;font-size:16px;flex:none}
+.sub{color:var(--sub);font-size:15px}.or{color:var(--orgt);font-weight:700}.bl{color:var(--deep);font-weight:700}
+.box{background:var(--orgb);color:#6B3500;border-radius:12px;padding:12px 16px;margin-top:14px}
+.row{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:12px 0;border-bottom:1px solid var(--line)}
+.row>*+*{margin-left:12px}.row .r{text-align:right;flex:none}
+label,.lab{display:block;font-weight:700;font-size:16px;margin-top:14px}
+input,select,textarea{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 12px;border:1.5px solid #8494AE;border-radius:10px;background:#fff;font-size:17px;font-weight:400}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:0 12px}
+.err{color:var(--orgt);font-weight:700;margin-top:12px}
+</style>
+</head>
+<body>
+<style>
+#app{min-height:100%;display:flex;flex-direction:column}
+#bar{background:var(--deep);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 20px;min-height:60px}
+#bar b{font-size:18px}#bar button{min-height:44px;padding:0 12px;border-radius:10px;font-weight:700;color:#fff;background:#0A489F}
+#main{flex:1;width:100%;max-width:520px;margin:0 auto;padding:22px 20px 32px}
+#nav{position:sticky;bottom:0;display:flex;background:#fff;border-top:1px solid var(--line)}
+#nav button{flex:1;min-height:64px;font-weight:700;color:var(--sub);border-top:4px solid transparent}
+#nav button[aria-current]{color:var(--deep);border-top-color:var(--blue)}
+@media(min-width:900px){
+ #app.boss{display:grid;grid-template:auto 1fr/200px 1fr}#app.boss #bar{grid-column:1/-1}
+ #app.boss #nav{grid-area:2/1;position:static;flex-direction:column;border:0;border-right:1px solid var(--line);padding-top:14px}
+ #app.boss #nav button{flex:none;border:0;border-left:5px solid transparent;text-align:left;padding:0 20px;min-height:56px}#app.boss #nav button[aria-current]{border-left-color:var(--blue);background:var(--tint)}
+ #app.boss #main{max-width:1120px;padding:30px 40px;margin:0}
+ .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:0 48px}
+ dialog{border-radius:16px!important;margin:auto!important}
+}
+</style>
+<div id="app"><header id="bar" hidden></header><main id="main"></main><nav id="nav" aria-label="主選單" hidden></nav></div>
+<style>
+.clock{font-size:76px;line-height:1;font-weight:700;letter-spacing:-.02em;text-align:center;margin-top:8px}
+.punch{display:grid;grid-gap:14px;margin-top:26px}
+.punch button{min-height:120px;border-radius:20px;font-size:34px;font-weight:700;background:var(--deep);color:#fff}
+.punch button.g{background:var(--tint);color:var(--deep);min-height:84px;font-size:26px}.punch button:disabled{background:#EEF1F6;color:#5D6A80;min-height:84px;font-size:22px;cursor:default}
+.io{display:grid;grid-template-columns:1fr 1fr;margin-top:26px;border:1px solid var(--line);border-radius:16px;text-align:center}
+.io div{padding:14px}.io div+div{border-left:1px solid var(--line)}.io b{display:block;font-size:32px;line-height:1.2}
+.scan{text-align:center;margin-top:28px;padding:28px 20px;border-radius:20px;background:var(--deep);color:#fff}.scan svg{width:84px;height:84px;fill:none;stroke:#fff;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.scan h1{margin:12px 0 6px}
+.move{display:flex;align-items:center;justify-content:space-between}.move button{width:48px;height:48px;border-radius:12px;background:var(--tint);color:var(--deep);font-size:26px;font-weight:700;flex:none}.move button:disabled{opacity:.35}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0 8px;text-align:center}.sum b{display:block;font-size:30px;line-height:1.2}
+.pay{font-size:52px;font-weight:700;line-height:1.1}.pay small{font-size:20px}
+.day{display:grid;grid-template-columns:5.2em minmax(0,1fr) auto;grid-gap:2px 10px;align-items:center;width:100%;text-align:left;padding:11px 0;border-bottom:1px solid var(--line)}.day .r{text-align:right}.day.off{color:var(--sub)}
+.wt{width:100%;border-collapse:collapse;margin-top:16px}.wt th{font-size:15px;text-align:right;color:var(--sub);padding:8px;border-bottom:2px solid var(--ink)}.wt td{text-align:right;padding:12px 8px;border-bottom:1px solid var(--line)}.wt th:first-child,.wt td:first-child{text-align:left;padding-left:0}.wt td.a{font-size:20px;font-weight:700}.wt button{font-weight:700;color:var(--deep);min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:700px){.wt thead{display:none}.wt tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:10px 0;border-bottom:1px solid var(--line)}.wt td{border:0;padding:0}.wt td.d{grid-column:1;text-align:left;font-size:15px;color:var(--sub)}.wt td.d::before{content:attr(data-l) " "}.wt td.a{grid-area:1/2;align-self:center}.wt td.z{display:none}}
+dialog{border:0;padding:22px 20px 26px;width:100%;max-width:520px;max-height:92%;margin:auto auto 0;border-radius:20px 20px 0 0;color:var(--ink);background:#fff;overflow:auto}dialog::backdrop{background:rgba(10,30,70,.55)}
+.hd{display:flex;justify-content:space-between;align-items:center}.hd button{min-width:44px;min-height:44px;border-radius:10px;background:var(--tint);color:var(--deep);font-weight:700;padding:0 12px;flex:none;margin-left:12px}
+.big{position:fixed;top:0;left:0;right:0;bottom:0;z-index:5;background:var(--deep);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;overflow:auto}.big.bad{background:#8A3E00}
+.big .clock{font-size:96px;margin:14px 0}.big h1{font-size:34px}.big p{font-size:20px;margin-top:8px;max-width:22em}.big .btn{background:#fff;color:var(--deep);max-width:360px;margin-top:30px}.big.bad .btn{color:#8A3E00}
+.gate{position:fixed;top:0;left:0;right:0;bottom:0;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px}
+.gate svg{display:block;width:74vmin;height:74vmin;max-width:62vh;max-height:62vh}.gate .clock{font-size:12vmin;margin:2vmin 0 0}.gate h1{margin-bottom:2vmin;font-size:26px}
+#load{position:fixed;top:0;left:0;height:4px;width:35%;background:var(--org);z-index:9;animation:ld 1s infinite alternate ease-in-out}@keyframes ld{to{left:65%}}
+@media(prefers-reduced-motion:reduce){#load{animation:none;width:100%}}
+button.scan{display:block;width:100%}.ck{display:flex;align-items:flex-start;font-weight:400}.ck input{width:24px;height:24px;min-height:0;margin:0 10px 0 0;flex:none}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:10px;margin-top:12px}.card{border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}.card h1{font-size:20px}
+</style>
+<dialog id="dlg" aria-label="編輯"></dialog>
+<div id="cover" role="status"></div>
+<div id="load" hidden></div>
+<script>// Copyright (c) 2009 Kazuhiko Arase
+var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],f={},c=function(t,r){o=function(t){for(var r=new Array(t),e=0;e<t;e+=1){r[e]=new Array(t);for(var n=0;n<t;n+=1)r[e][n]=null}return r}(i=4*e+17),l(0,0),l(i-7,0),l(0,i-7),s(),h(),d(t,r),e>=7&&v(t),null==a&&(a=p(e,n,u)),w(a,r)},l=function(t,r){for(var e=-1;e<=7;e+=1)if(!(t+e<=-1||i<=t+e))for(var n=-1;n<=7;n+=1)r+n<=-1||i<=r+n||(o[t+e][r+n]=0<=e&&e<=6&&(0==n||6==n)||0<=n&&n<=6&&(0==e||6==e)||2<=e&&e<=4&&2<=n&&n<=4)},h=function(){for(var t=8;t<i-8;t+=1)null==o[t][6]&&(o[t][6]=t%2==0);for(var r=8;r<i-8;r+=1)null==o[6][r]&&(o[6][r]=r%2==0)},s=function(){for(var t=B.getPatternPosition(e),r=0;r<t.length;r+=1)for(var n=0;n<t.length;n+=1){var i=t[r],a=t[n];if(null==o[i][a])for(var u=-2;u<=2;u+=1)for(var f=-2;f<=2;f+=1)o[i+u][a+f]=-2==u||2==u||-2==f||2==f||0==u&&0==f}},v=function(t){for(var r=B.getBCHTypeNumber(e),n=0;n<18;n+=1){var a=!t&&1==(r>>n&1);o[Math.floor(n/3)][n%3+i-8-3]=a}for(n=0;n<18;n+=1){a=!t&&1==(r>>n&1);o[n%3+i-8-3][Math.floor(n/3)]=a}},d=function(t,r){for(var e=n<<3|r,a=B.getBCHTypeInfo(e),u=0;u<15;u+=1){var f=!t&&1==(a>>u&1);u<6?o[u][8]=f:u<8?o[u+1][8]=f:o[i-15+u][8]=f}for(u=0;u<15;u+=1){f=!t&&1==(a>>u&1);u<8?o[8][i-u-1]=f:u<9?o[8][15-u-1+1]=f:o[8][15-u-1]=f}o[i-8][8]=!t},w=function(t,r){for(var e=-1,n=i-1,a=7,u=0,f=B.getMaskFunction(r),c=i-1;c>0;c-=2)for(6==c&&(c-=1);;){for(var g=0;g<2;g+=1)if(null==o[n][c-g]){var l=!1;u<t.length&&(l=1==(t[u]>>>a&1)),f(n,c-g)&&(l=!l),o[n][c-g]=l,-1==(a-=1)&&(u+=1,a=7)}if((n+=e)<0||i<=n){n-=e,e=-e;break}}},p=function(t,r,e){for(var n=A.getRSBlocks(t,r),o=b(),i=0;i<e.length;i+=1){var a=e[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var u=0;for(i=0;i<n.length;i+=1)u+=n[i].dataCount;if(o.getLengthInBits()>8*u)throw"code length overflow. ("+o.getLengthInBits()+">"+8*u+")";for(o.getLengthInBits()+4<=8*u&&o.put(0,4);o.getLengthInBits()%8!=0;)o.putBit(!1);for(;!(o.getLengthInBits()>=8*u||(o.put(236,8),o.getLengthInBits()>=8*u));)o.put(17,8);return function(t,r){for(var e=0,n=0,o=0,i=new Array(r.length),a=new Array(r.length),u=0;u<r.length;u+=1){var f=r[u].dataCount,c=r[u].totalCount-f;n=Math.max(n,f),o=Math.max(o,c),i[u]=new Array(f);for(var g=0;g<i[u].length;g+=1)i[u][g]=255&t.getBuffer()[g+e];e+=f;var l=B.getErrorCorrectPolynomial(c),h=k(i[u],l.getLength()-1).mod(l);for(a[u]=new Array(l.getLength()-1),g=0;g<a[u].length;g+=1){var s=g+h.getLength()-a[u].length;a[u][g]=s>=0?h.getAt(s):0}}var v=0;for(g=0;g<r.length;g+=1)v+=r[g].totalCount;var d=new Array(v),w=0;for(g=0;g<n;g+=1)for(u=0;u<r.length;u+=1)g<i[u].length&&(d[w]=i[u][g],w+=1);for(g=0;g<o;g+=1)for(u=0;u<r.length;u+=1)g<a[u].length&&(d[w]=a[u][g],w+=1);return d}(o,n)};f.addData=function(t,r){var e=null;switch(r=r||"Byte"){case"Numeric":e=M(t);break;case"Alphanumeric":e=x(t);break;case"Byte":e=m(t);break;case"Kanji":e=L(t);break;default:throw"mode:"+r}u.push(e),a=null},f.isDark=function(t,r){if(t<0||i<=t||r<0||i<=r)throw t+","+r;return o[t][r]},f.getModuleCount=function(){return i},f.make=function(){if(e<1){for(var t=1;t<40;t++){for(var r=A.getRSBlocks(t,n),o=b(),i=0;i<u.length;i++){var a=u[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var g=0;for(i=0;i<r.length;i++)g+=r[i].dataCount;if(o.getLengthInBits()<=8*g)break}e=t}c(!1,function(){for(var t=0,r=0,e=0;e<8;e+=1){c(!0,e);var n=B.getLostPoint(f);(0==e||t>n)&&(t=n,r=e)}return r}())},f.createTableTag=function(t,r){t=t||2;var e="";e+='<table style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: "+(r=void 0===r?4*t:r)+"px;",e+='">',e+="<tbody>";for(var n=0;n<f.getModuleCount();n+=1){e+="<tr>";for(var o=0;o<f.getModuleCount();o+=1)e+='<td style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: 0px;",e+=" width: "+t+"px;",e+=" height: "+t+"px;",e+=" background-color: ",e+=f.isDark(n,o)?"#000000":"#ffffff",e+=";",e+='"/>';e+="</tr>"}return e+="</tbody>",e+="</table>"},f.createSvgTag=function(t,r,e,n){var o={};"object"==typeof arguments[0]&&(t=(o=arguments[0]).cellSize,r=o.margin,e=o.alt,n=o.title),t=t||2,r=void 0===r?4*t:r,(e="string"==typeof e?{text:e}:e||{}).text=e.text||null,e.id=e.text?e.id||"qrcode-description":null,(n="string"==typeof n?{text:n}:n||{}).text=n.text||null,n.id=n.text?n.id||"qrcode-title":null;var i,a,u,c,g=f.getModuleCount()*t+2*r,l="";for(c="l"+t+",0 0,"+t+" -"+t+",0 0,-"+t+"z ",l+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',l+=o.scalable?"":' width="'+g+'px" height="'+g+'px"',l+=' viewBox="0 0 '+g+" "+g+'" ',l+=' preserveAspectRatio="xMinYMin meet"',l+=n.text||e.text?' role="img" aria-labelledby="'+y([n.id,e.id].join(" ").trim())+'"':"",l+=">",l+=n.text?'<title id="'+y(n.id)+'">'+y(n.text)+"</title>":"",l+=e.text?'<description id="'+y(e.id)+'">'+y(e.text)+"</description>":"",l+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',l+='<path d="',a=0;a<f.getModuleCount();a+=1)for(u=a*t+r,i=0;i<f.getModuleCount();i+=1)f.isDark(a,i)&&(l+="M"+(i*t+r)+","+u+c);return l+='" stroke="transparent" fill="black"/>',l+="</svg>"},f.createDataURL=function(t,r){t=t||2,r=void 0===r?4*t:r;var e=f.getModuleCount()*t+2*r,n=r,o=e-r;return I(e,e,function(r,e){if(n<=r&&r<o&&n<=e&&e<o){var i=Math.floor((r-n)/t),a=Math.floor((e-n)/t);return f.isDark(a,i)?0:1}return 1})},f.createImgTag=function(t,r,e){t=t||2,r=void 0===r?4*t:r;var n=f.getModuleCount()*t+2*r,o="";return o+="<img",o+=' src="',o+=f.createDataURL(t,r),o+='"',o+=' width="',o+=n,o+='"',o+=' height="',o+=n,o+='"',e&&(o+=' alt="',o+=y(e),o+='"'),o+="/>"};var y=function(t){for(var r="",e=0;e<t.length;e+=1){var n=t.charAt(e);switch(n){case"<":r+="&lt;";break;case">":r+="&gt;";break;case"&":r+="&amp;";break;case'"':r+="&quot;";break;default:r+=n}}return r};return f.createASCII=function(t,r){if((t=t||1)<2)return function(t){t=void 0===t?2:t;var r,e,n,o,i,a=1*f.getModuleCount()+2*t,u=t,c=a-t,g={"██":"█","█ ":"▀"," █":"▄","  ":" "},l={"██":"▀","█ ":"▀"," █":" ","  ":" "},h="";for(r=0;r<a;r+=2){for(n=Math.floor((r-u)/1),o=Math.floor((r+1-u)/1),e=0;e<a;e+=1)i="█",u<=e&&e<c&&u<=r&&r<c&&f.isDark(n,Math.floor((e-u)/1))&&(i=" "),u<=e&&e<c&&u<=r+1&&r+1<c&&f.isDark(o,Math.floor((e-u)/1))?i+=" ":i+="█",h+=t<1&&r+1>=c?l[i]:g[i];h+="\n"}return a%2&&t>0?h.substring(0,h.length-a-1)+Array(a+1).join("▀"):h.substring(0,h.length-1)}(r);t-=1,r=void 0===r?2*t:r;var e,n,o,i,a=f.getModuleCount()*t+2*r,u=r,c=a-r,g=Array(t+1).join("██"),l=Array(t+1).join("  "),h="",s="";for(e=0;e<a;e+=1){for(o=Math.floor((e-u)/t),s="",n=0;n<a;n+=1)i=1,u<=n&&n<c&&u<=e&&e<c&&f.isDark(o,Math.floor((n-u)/t))&&(i=0),s+=i?g:l;for(o=0;o<t;o+=1)h+=s+"\n"}return h.substring(0,h.length-1)},f.renderTo2dContext=function(t,r){r=r||2;for(var e=f.getModuleCount(),n=0;n<e;n++)for(var o=0;o<e;o++)t.fillStyle=f.isDark(n,o)?"black":"white",t.fillRect(n*r,o*r,r,r)},f};t.stringToBytes=(t.stringToBytesFuncs={default:function(t){for(var r=[],e=0;e<t.length;e+=1){var n=t.charCodeAt(e);r.push(255&n)}return r}}).default,t.createStringToBytes=function(t,r){var e=function(){for(var e=S(t),n=function(){var t=e.read();if(-1==t)throw"eof";return t},o=0,i={};;){var a=e.read();if(-1==a)break;var u=n(),f=n()<<8|n();i[String.fromCharCode(a<<8|u)]=f,o+=1}if(o!=r)throw o+" != "+r;return i}(),n="?".charCodeAt(0);return function(t){for(var r=[],o=0;o<t.length;o+=1){var i=t.charCodeAt(o);if(i<128)r.push(i);else{var a=e[t.charAt(o)];"number"==typeof a?(255&a)==a?r.push(a):(r.push(a>>>8),r.push(255&a)):r.push(n)}}return r}};var r,e,n,o,i,a=1,u=2,f=4,c=8,g={L:1,M:0,Q:3,H:2},l=0,h=1,s=2,v=3,d=4,w=5,p=6,y=7,B=(r=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],e=1335,n=7973,i=function(t){for(var r=0;0!=t;)r+=1,t>>>=1;return r},(o={}).getBCHTypeInfo=function(t){for(var r=t<<10;i(r)-i(e)>=0;)r^=e<<i(r)-i(e);return 21522^(t<<10|r)},o.getBCHTypeNumber=function(t){for(var r=t<<12;i(r)-i(n)>=0;)r^=n<<i(r)-i(n);return t<<12|r},o.getPatternPosition=function(t){return r[t-1]},o.getMaskFunction=function(t){switch(t){case l:return function(t,r){return(t+r)%2==0};case h:return function(t,r){return t%2==0};case s:return function(t,r){return r%3==0};case v:return function(t,r){return(t+r)%3==0};case d:return function(t,r){return(Math.floor(t/2)+Math.floor(r/3))%2==0};case w:return function(t,r){return t*r%2+t*r%3==0};case p:return function(t,r){return(t*r%2+t*r%3)%2==0};case y:return function(t,r){return(t*r%3+(t+r)%2)%2==0};default:throw"bad maskPattern:"+t}},o.getErrorCorrectPolynomial=function(t){for(var r=k([1],0),e=0;e<t;e+=1)r=r.multiply(k([1,C.gexp(e)],0));return r},o.getLengthInBits=function(t,r){if(1<=r&&r<10)switch(t){case a:return 10;case u:return 9;case f:case c:return 8;default:throw"mode:"+t}else if(r<27)switch(t){case a:return 12;case u:return 11;case f:return 16;case c:return 10;default:throw"mode:"+t}else{if(!(r<41))throw"type:"+r;switch(t){case a:return 14;case u:return 13;case f:return 16;case c:return 12;default:throw"mode:"+t}}},o.getLostPoint=function(t){for(var r=t.getModuleCount(),e=0,n=0;n<r;n+=1)for(var o=0;o<r;o+=1){for(var i=0,a=t.isDark(n,o),u=-1;u<=1;u+=1)if(!(n+u<0||r<=n+u))for(var f=-1;f<=1;f+=1)o+f<0||r<=o+f||0==u&&0==f||a==t.isDark(n+u,o+f)&&(i+=1);i>5&&(e+=3+i-5)}for(n=0;n<r-1;n+=1)for(o=0;o<r-1;o+=1){var c=0;t.isDark(n,o)&&(c+=1),t.isDark(n+1,o)&&(c+=1),t.isDark(n,o+1)&&(c+=1),t.isDark(n+1,o+1)&&(c+=1),0!=c&&4!=c||(e+=3)}for(n=0;n<r;n+=1)for(o=0;o<r-6;o+=1)t.isDark(n,o)&&!t.isDark(n,o+1)&&t.isDark(n,o+2)&&t.isDark(n,o+3)&&t.isDark(n,o+4)&&!t.isDark(n,o+5)&&t.isDark(n,o+6)&&(e+=40);for(o=0;o<r;o+=1)for(n=0;n<r-6;n+=1)t.isDark(n,o)&&!t.isDark(n+1,o)&&t.isDark(n+2,o)&&t.isDark(n+3,o)&&t.isDark(n+4,o)&&!t.isDark(n+5,o)&&t.isDark(n+6,o)&&(e+=40);var g=0;for(o=0;o<r;o+=1)for(n=0;n<r;n+=1)t.isDark(n,o)&&(g+=1);return e+=Math.abs(100*g/r/r-50)/5*10},o),C=function(){for(var t=new Array(256),r=new Array(256),e=0;e<8;e+=1)t[e]=1<<e;for(e=8;e<256;e+=1)t[e]=t[e-4]^t[e-5]^t[e-6]^t[e-8];for(e=0;e<255;e+=1)r[t[e]]=e;var n={glog:function(t){if(t<1)throw"glog("+t+")";return r[t]},gexp:function(r){for(;r<0;)r+=255;for(;r>=256;)r-=255;return t[r]}};return n}();function k(t,r){if(void 0===t.length)throw t.length+"/"+r;var e=function(){for(var e=0;e<t.length&&0==t[e];)e+=1;for(var n=new Array(t.length-e+r),o=0;o<t.length-e;o+=1)n[o]=t[o+e];return n}(),n={getAt:function(t){return e[t]},getLength:function(){return e.length},multiply:function(t){for(var r=new Array(n.getLength()+t.getLength()-1),e=0;e<n.getLength();e+=1)for(var o=0;o<t.getLength();o+=1)r[e+o]^=C.gexp(C.glog(n.getAt(e))+C.glog(t.getAt(o)));return k(r,0)},mod:function(t){if(n.getLength()-t.getLength()<0)return n;for(var r=C.glog(n.getAt(0))-C.glog(t.getAt(0)),e=new Array(n.getLength()),o=0;o<n.getLength();o+=1)e[o]=n.getAt(o);for(o=0;o<t.getLength();o+=1)e[o]^=C.gexp(C.glog(t.getAt(o))+r);return k(e,0).mod(t)}};return n}var A=function(){var t=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],r=function(t,r){var e={};return e.totalCount=t,e.dataCount=r,e},e={};return e.getRSBlocks=function(e,n){var o=function(r,e){switch(e){case g.L:return t[4*(r-1)+0];case g.M:return t[4*(r-1)+1];case g.Q:return t[4*(r-1)+2];case g.H:return t[4*(r-1)+3];default:return}}(e,n);if(void 0===o)throw"bad rs block @ typeNumber:"+e+"/errorCorrectionLevel:"+n;for(var i=o.length/3,a=[],u=0;u<i;u+=1)for(var f=o[3*u+0],c=o[3*u+1],l=o[3*u+2],h=0;h<f;h+=1)a.push(r(c,l));return a},e}(),b=function(){var t=[],r=0,e={getBuffer:function(){return t},getAt:function(r){var e=Math.floor(r/8);return 1==(t[e]>>>7-r%8&1)},put:function(t,r){for(var n=0;n<r;n+=1)e.putBit(1==(t>>>r-n-1&1))},getLengthInBits:function(){return r},putBit:function(e){var n=Math.floor(r/8);t.length<=n&&t.push(0),e&&(t[n]|=128>>>r%8),r+=1}};return e},M=function(t){var r=a,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+2<r.length;)t.put(o(r.substring(n,n+3)),10),n+=3;n<r.length&&(r.length-n==1?t.put(o(r.substring(n,n+1)),4):r.length-n==2&&t.put(o(r.substring(n,n+2)),7))}},o=function(t){for(var r=0,e=0;e<t.length;e+=1)r=10*r+i(t.charAt(e));return r},i=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);throw"illegal char :"+t};return n},x=function(t){var r=u,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+1<r.length;)t.put(45*o(r.charAt(n))+o(r.charAt(n+1)),11),n+=2;n<r.length&&t.put(o(r.charAt(n)),6)}},o=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);if("A"<=t&&t<="Z")return t.charCodeAt(0)-"A".charCodeAt(0)+10;switch(t){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+t}};return n},m=function(r){var e=f,n=t.stringToBytes(r),o={getMode:function(){return e},getLength:function(t){return n.length},write:function(t){for(var r=0;r<n.length;r+=1)t.put(n[r],8)}};return o},L=function(r){var e=c,n=t.stringToBytesFuncs.SJIS;if(!n)throw"sjis not supported.";!function(){var t=n("友");if(2!=t.length||38726!=(t[0]<<8|t[1]))throw"sjis not supported."}();var o=n(r),i={getMode:function(){return e},getLength:function(t){return~~(o.length/2)},write:function(t){for(var r=o,e=0;e+1<r.length;){var n=(255&r[e])<<8|255&r[e+1];if(33088<=n&&n<=40956)n-=33088;else{if(!(57408<=n&&n<=60351))throw"illegal char at "+(e+1)+"/"+n;n-=49472}n=192*(n>>>8&255)+(255&n),t.put(n,13),e+=2}if(e<r.length)throw"illegal char at "+(e+1)}};return i},D=function(){var t=[],r={writeByte:function(r){t.push(255&r)},writeShort:function(t){r.writeByte(t),r.writeByte(t>>>8)},writeBytes:function(t,e,n){e=e||0,n=n||t.length;for(var o=0;o<n;o+=1)r.writeByte(t[o+e])},writeString:function(t){for(var e=0;e<t.length;e+=1)r.writeByte(t.charCodeAt(e))},toByteArray:function(){return t},toString:function(){var r="";r+="[";for(var e=0;e<t.length;e+=1)e>0&&(r+=","),r+=t[e];return r+="]"}};return r},S=function(t){var r=t,e=0,n=0,o=0,i={read:function(){for(;o<8;){if(e>=r.length){if(0==o)return-1;throw"unexpected end of file./"+o}var t=r.charAt(e);if(e+=1,"="==t)return o=0,-1;t.match(/^\s$/)||(n=n<<6|a(t.charCodeAt(0)),o+=6)}var i=n>>>o-8&255;return o-=8,i}},a=function(t){if(65<=t&&t<=90)return t-65;if(97<=t&&t<=122)return t-97+26;if(48<=t&&t<=57)return t-48+52;if(43==t)return 62;if(47==t)return 63;throw"c:"+t};return i},I=function(t,r,e){for(var n=function(t,r){var e=t,n=r,o=new Array(t*r),i={setPixel:function(t,r,n){o[r*e+t]=n},write:function(t){t.writeString("GIF87a"),t.writeShort(e),t.writeShort(n),t.writeByte(128),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(255),t.writeByte(255),t.writeByte(255),t.writeString(","),t.writeShort(0),t.writeShort(0),t.writeShort(e),t.writeShort(n),t.writeByte(0);var r=a(2);t.writeByte(2);for(var o=0;r.length-o>255;)t.writeByte(255),t.writeBytes(r,o,255),o+=255;t.writeByte(r.length-o),t.writeBytes(r,o,r.length-o),t.writeByte(0),t.writeString(";")}},a=function(t){for(var r=1<<t,e=1+(1<<t),n=t+1,i=u(),a=0;a<r;a+=1)i.add(String.fromCharCode(a));i.add(String.fromCharCode(r)),i.add(String.fromCharCode(e));var f,c,g,l=D(),h=(f=l,c=0,g=0,{write:function(t,r){if(t>>>r!=0)throw"length over";for(;c+r>=8;)f.writeByte(255&(t<<c|g)),r-=8-c,t>>>=8-c,g=0,c=0;g|=t<<c,c+=r},flush:function(){c>0&&f.writeByte(g)}});h.write(r,n);var s=0,v=String.fromCharCode(o[s]);for(s+=1;s<o.length;){var d=String.fromCharCode(o[s]);s+=1,i.contains(v+d)?v+=d:(h.write(i.indexOf(v),n),i.size()<4095&&(i.size()==1<<n&&(n+=1),i.add(v+d)),v=d)}return h.write(i.indexOf(v),n),h.write(e,n),h.flush(),l.toByteArray()},u=function(){var t={},r=0,e={add:function(n){if(e.contains(n))throw"dup key:"+n;t[n]=r,r+=1},size:function(){return r},indexOf:function(r){return t[r]},contains:function(r){return void 0!==t[r]}};return e};return i}(t,r),o=0;o<r;o+=1)for(var i=0;i<t;i+=1)n.setPixel(i,o,e(i,o));var a=D();n.write(a);for(var u=function(){var t=0,r=0,e=0,n="",o={},i=function(t){n+=String.fromCharCode(a(63&t))},a=function(t){if(t<0);else{if(t<26)return 65+t;if(t<52)return t-26+97;if(t<62)return t-52+48;if(62==t)return 43;if(63==t)return 47}throw"n:"+t};return o.writeByte=function(n){for(t=t<<8|255&n,r+=8,e+=1;r>=6;)i(t>>>r-6),r-=6},o.flush=function(){if(r>0&&(i(t<<6-r),t=0,r=0),e%3!=0)for(var o=3-e%3,a=0;a<o;a+=1)n+="="},o.toString=function(){return n},o}(),f=a.toByteArray(),c=0;c<f.length;c+=1)u.writeByte(f[c]);return u.flush(),"data:image/gif;base64,"+u};return t}();qrcode.stringToBytesFuncs["UTF-8"]=function(t){return function(t){for(var r=[],e=0;e<t.length;e++){var n=t.charCodeAt(e);n<128?r.push(n):n<2048?r.push(192|n>>6,128|63&n):n<55296||n>=57344?r.push(224|n>>12,128|n>>6&63,128|63&n):(e++,n=65536+((1023&n)<<10|1023&t.charCodeAt(e)),r.push(240|n>>18,128|n>>12&63,128|n>>6&63,128|63&n))}return r}(t)},function(t){"function"==typeof define&&define.amd?define([],t):"object"==typeof exports&&(module.exports=t())}(function(){return qrcode});</script>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="config.js"></script>
+<script>
+var CLOCK = (function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const pad = n => String(n).padStart(2, '0'), money = n => Number(n).toLocaleString('en-US');
+const hm = m => m ? (Math.floor(m / 60) ? Math.floor(m / 60) + ' 小時' : '') + (m % 60 ? ' ' + m % 60 + ' 分' : '') : '0';
+const h2 = m => (m / 60).toFixed(2).replace(/\.?0+$/, '');
+const wk = d => '日一二三四五六'[new Date(d + 'T00:00:00Z').getUTCDay()];
+const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + ' (' + wk(d) + ')';
+const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const addYm = (y, n) => new Date(Date.UTC(+y.slice(0, 4), +y.slice(5) - 1 + n, 1)).toISOString().slice(0, 7);
+const ymT = y => y.slice(0, 4) + ' 年 ' + Number(y.slice(5)) + ' 月';
+const store = { get(k) { try { return localStorage.getItem('clock.' + k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? localStorage.setItem('clock.' + k, v) : localStorage.removeItem('clock.' + k); } catch (e) { } } };
+
+let B, token, me, tab, skew = 0, D = {}, view = {}, passEnd = 0, busy = 0, epoch = 0, timers = [];
+// 伺服器時間：畫面上的時鐘用它，不用手機自己的時間
+const srvText = () => new Date(Date.now() + skew + 8 * 36e5).toISOString();
+const srvT = () => srvText().slice(11, 16), srvD = () => srvText().slice(0, 10);
+
+// ---------- 呼叫伺服器 ----------
+const NET = '沒有連上網路，這次操作沒有確認完成';
+function call(action, data) {
+  busy++; $('load').hidden = false;
+  return new Promise((ok, no) => {
+    let end = false; const fin = (f, x) => { if (end) return; end = true; clearTimeout(t); if (!--busy) $('load').hidden = true; f(x); };
+    const t = setTimeout(() => fin(no, { msg: NET, net: true }), 30000);
+    if (navigator.onLine === false) return fin(no, { msg: NET, net: true });
+    const body = Object.assign({ token: token }, data);
+    if (B.api) return fetch(B.api, { method: 'POST', body: JSON.stringify({ action: action, data: body }) }).then(x => x.json()).then(r => r && r.ok ? fin(ok, r.data) : fin(no, r || { msg: NET, net: true }), () => fin(no, { msg: NET, net: true }));   // LIFF：不加標頭，瀏覽器才不會先發預檢
+    google.script.run.withSuccessHandler(r => r && r.ok ? fin(ok, r.data) : fin(no, r || { msg: NET, net: true })).withFailureHandler(() => fin(no, { msg: NET, net: true })).api(action, body);
+  }).catch(e => { if (e.code === 'LOGIN') { setToken(''); if (B.liff && !me) throw e; login(e.msg); } if (e.code === 'CHANGE') changePw(true); throw e; });
+}
+function setToken(t) { token = t; store.set('token', t); }
+function setMe(m) { me = m; skew = m.ms - Date.now(); }
+const errBox = e => '<div class="box" role="alert">' + esc(e.msg || NET) + '</div><button class="btn g" style="margin-top:14px" data-a="reload">重新載入</button>';
+
+// ---------- 外框 ----------
+const TABS = { '員工': [['punch', '打卡'], ['mine', '我的紀錄'], ['poll', '通知']], '老闆': [['today', '管理'], ['pay', '薪資'], ['ask', '通知'], ['set', '設定']] };
+function frame() {
+  const on = !!me && !me.must; $('app').className = on && me.role === '老闆' ? 'boss' : '';
+  $('bar').hidden = !on; $('nav').hidden = !on; if (!on) return;
+  $('bar').innerHTML = '<b>' + esc(B.factory) + '</b><button data-a="me">' + esc(me.name) + '</button>';
+  $('nav').innerHTML = TABS[me.role].filter(t => !me.left || t[0] === 'mine').map(t => '<button data-a="tab" data-v="' + t[0] + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + t[1] + '</button>').join('');
+}
+function go(t) { tab = t; frame(); scrollTo(0, 0); return load(); }
+async function load() {   // 讀資料再畫，切換很快時只畫最後一次
+  const t = tab, n = ++epoch;
+  if (!D[t] || D.key !== t + JSON.stringify(view)) $('main').innerHTML = '<p class="sub">讀取中…</p>';
+  try { const d = await LOAD[t](); if (n !== epoch || t !== tab) return; D[t] = d; D.key = t + JSON.stringify(view); $('main').innerHTML = VIEW[t](d); tick(); }
+  catch (e) { if (n === epoch && me && e.code !== 'LOGIN' && e.code !== 'CHANGE') $('main').innerHTML = errBox(e); }
+}
+const LOAD = {
+  punch: async () => { const m = await call('me'); setMe(m); return m; },
+  poll: () => call('myPolls'), ask: () => call('polls'),
+  mine: () => call('myMonth', { ym: view.ym }), today: () => call('today', { date: view.date }), pay: () => call('month', { ym: view.ym }),
+  set: async () => { const r = await Promise.all([call('settings'), call('staff')]); return { s: r[0], staff: r[1] }; }
+};
+
+// ---------- 登入 ----------
+function login(msg) {
+  me = null; epoch++; if ($('dlg').open) $('dlg').close(); frame();
+  if (B.liff) return liffScreen(msg);
+  if (B.line) return lineScreen(msg);
+  $('main').innerHTML = '<form data-f="login" style="padding-top:8vh"><h1 style="font-size:32px">' + esc(B.factory) + '</h1><p class="sub" style="margin-top:6px">' + (B.scan === 'ok' ? '已掃描，登入後就可以打卡' : '請輸入手機號碼和密碼') + '</p>'
+    + '<label for="no">手機號碼（老闆請輸入 BOSS）</label><input id="no" name="username" autocomplete="username" autocapitalize="characters" value="' + esc(store.get('no')) + '"><label for="pw">密碼</label><input id="pw" type="password" name="password" autocomplete="current-password"><p class="err" id="err" role="alert">' + esc(msg) + '</p><button class="btn" style="margin-top:14px">登入</button><p class="sub" style="margin-top:18px">忘記密碼請找老闆重設。</p></form>';
+}
+const BOSSIN = '<details style="margin-top:40px"><summary class="sub" style="padding:12px 0;cursor:pointer">老闆登入</summary><form data-f="login"><label for="no">帳號</label><input id="no" name="username" autocomplete="username" autocapitalize="characters" value="BOSS"><label for="pw">密碼</label><input id="pw" type="password" name="password" autocomplete="current-password"><p class="err" id="err" role="alert"></p><button class="btn g" style="margin-top:14px">登入</button></form></details>';
+// 在 LINE 裡打開（LIFF）：LINE 直接告訴伺服器是誰，不用按登入
+function liffScreen(msg) { $('main').innerHTML = '<div style="padding-top:8vh"><h1 style="font-size:32px">' + esc(B.factory) + '</h1>' + (msg ? '<div class="box" role="alert">' + esc(msg) + '</div>' : '') + '<button class="btn line" style="margin-top:24px" data-a="liffin">用 LINE 登入</button>' + BOSSIN + '</div>'; }
+async function liffIn(click) {
+  $('main').innerHTML = '<p class="sub">正在確認 LINE 身分…</p>'; let r;
+  try {
+    if (!liff.isLoggedIn()) { if (!click && !liff.isInClient()) return liffScreen(); return liff.login({ redirectUri: location.href }); }
+    r = await call('liffLogin', { idToken: liff.getIDToken() });
+  } catch (e) {
+    if (e.code === 'LINE' && click && !liff.isInClient()) { liff.logout(); return liff.login({ redirectUri: location.href }); }
+    return liffScreen(e.msg || 'LINE 沒有回應，請關閉後重新打開');
+  }
+  return lineIn(r);
+}
+async function qrIn(text) {   // 掃到的內容只取 k，交給伺服器判斷
+  let k = ''; try { k = new URL(text).searchParams.get('k') || ''; } catch (e) { } if (!k) return say('這不是門口的打卡 QR code', true);
+  try { const r = await call('scan', { k: k }); B.pass = r.pass; B.scan = 'ok'; passEnd = Date.now() + 290000; await go('punch'); } catch (e) { if (e.code !== 'LOGIN') say(e.msg, true); }
+}
+async function scanQr() {
+  let v; try { v = await liff.scanCodeV2(); } catch (e) { return say('這支手機不能在這裡掃描。請用手機相機掃門口的 QR code，會自動打開打卡畫面。', true); }
+  if (v && v.value) return qrIn(v.value);
+}
+// LINE 登入：一定要由使用者自己點連結，手機才會打開 LINE App
+function lineScreen(msg) {
+  const again = msg && B.tried ? '<p class="sub" style="margin-top:14px;text-align:center"><a target="_top" data-line href="' + esc(B.line) + '&disable_auto_login=true" style="color:var(--deep);display:inline-block;padding:10px">一直不成功？改用 LINE 的電子郵件登入</a></p>' : '';
+  $('main').innerHTML = '<div style="padding-top:8vh"><h1 style="font-size:32px">' + esc(B.factory) + '</h1><p class="sub" style="margin-top:6px">' + (B.scan === 'ok' ? '已掃描，用 LINE 登入後就可以打卡' : B.scan === 'old' ? 'QR code 已過期。可以先登入，再重新掃描' : '員工請用自己的 LINE 登入') + '</p>'
+    + (msg ? '<div class="box" role="alert">' + esc(msg) + '</div>' : '') + '<a class="btn line" target="_top" data-line href="' + esc(B.line) + '" style="margin-top:24px">用 LINE 登入</a>' + again
+    + BOSSIN + '</div>';
+}
+async function lineBack() {   // 從 LINE 回來
+  const b = B.back; B.back = null; B.tried = true;
+  $('main').innerHTML = '<p class="sub">正在確認 LINE 身分…</p>';
+  let r; try { r = await call('lineLogin', { code: b.code, state: b.state, rand: store.get('line') }); } catch (e) {
+    if (token && !e.net) try { setMe(await call('me')); return await enter(); } catch (x) { }   // 重新整理頁面時 code 已用過，沿用原本的登入
+    return login(e.msg || NET);
+  }
+  store.set('line', '');
+  return lineIn(r);
+}
+function lineIn(r) {   // 有帳號就進去；沒有就選「老闆已經登記我」或「我要申請」
+  if (r.token) { setToken(r.token); setMe(r.me); return enter(); }
+  setToken(''); me = null; frame();
+  if (r.wait) return waiting(r);
+  lineBack.t = r.ticket; lineBack.r = r;
+  if (r.old) return workForm();
+  $('main').innerHTML = '<form data-f="apply" style="padding-top:5vh"><h1>第一次使用</h1><p style="margin-top:6px">你的 LINE：<b>' + esc(r.line) + '</b></p><h2>老闆已經登記我</h2><p class="sub">輸入登記的手機號碼，核准後就能打卡。</p><label for="ano">手機號碼</label><input id="ano" type="tel" inputmode="numeric" autocomplete="tel" maxlength="16"><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">送出申請</button></form><h2 style="margin-top:36px">還沒有登記？</h2><button class="btn g" style="margin-top:10px" data-a="work">我是工讀生，申請帳號</button>' + (B.liff ? BOSSIN.replace('id="err"', 'id="berr"') : '');
+}
+function workForm() {
+  const r = lineBack.r || {}, o = me ? { name: me.name, tel: me.tel } : r.old || {};
+  const h = '<form data-f="work"><h1>工讀生申請</h1><p class="sub" style="margin-top:6px">' + (o.name ? '歡迎回來，請確認資料。' : '老闆核准後就能打卡。') + '</p><label for="wn">姓名</label><input id="wn" autocomplete="name" maxlength="20" value="' + esc(o.name) + '"><label for="wt">手機號碼</label><input id="wt" type="tel" inputmode="numeric" autocomplete="tel" maxlength="16" value="' + esc(o.tel) + '"><label for="wl">LINE ID（可不填）<span class="sub" style="display:block;font-weight:400">系統無法自動取得，請自己填</span></label><input id="wl" autocapitalize="off" maxlength="30" value="' + esc(o.lineId) + '"><label class="ck"><input id="wa" type="checkbox"><span>同意工廠在我離職後保留聯絡資料，以便日後邀請回來打工（可不勾）</span></label><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">送出申請</button></form>';
+  if (me) sheet('', h); else $('main').innerHTML = h;
+}
+function waiting(r) { $('main').innerHTML = '<div style="padding-top:8vh"><h1>等老闆核准</h1><p style="margin-top:10px">手機 <b>' + esc(r.wait) + '</b>，LINE：<b>' + esc(r.line) + '</b></p><p class="sub" style="margin-top:6px">' + (B.liff ? '核准後，重新打開這個畫面就能打卡。' : '核准後，請重新掃描門口的 QR code，再用 LINE 登入。') + '</p></div>'; }
+function changePw(must) {
+  if (must && me) me.must = true;
+  const h = '<form data-f="pw"><h1>更改密碼</h1><p class="sub" style="margin-top:6px">' + (must ? '第一次使用，請先換成自己的密碼。' : '更改後，其他裝置要重新登入。') + '</p><label for="old">原密碼</label><input id="old" type="password" autocomplete="current-password"><label for="n1">新密碼（至少 6 個字）</label><input id="n1" type="password" autocomplete="new-password"><label for="n2">再輸入一次新密碼</label><input id="n2" type="password" autocomplete="new-password"><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">儲存密碼</button></form>';
+  if (must) { frame(); $('main').innerHTML = h; } else sheet('', h);
+}
+async function enter() { if (me.must) return changePw(true); view = { ym: me.date.slice(0, 7), date: me.date }; const p = B.poll; B.poll = ''; await go(me.left ? 'mine' : p ? (me.role === '老闆' ? 'ask' : 'poll') : TABS[me.role][0][0]); if (B.k && !me.left && me.role === '員工') { const k = B.k; B.k = ''; await qrIn('https://x/?k=' + encodeURIComponent(k)); } }
+
+// ---------- 各畫面 ----------
+const SCAN = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M10 32V16a6 6 0 0 1 6-6h16M68 10h16a6 6 0 0 1 6 6v16M90 68v16a6 6 0 0 1-6 6H68M32 90H16a6 6 0 0 1-6-6V68M28 50h44"/></svg>';
+const move = (t, a, prev, next) => '<div class="move"><button data-a="' + a + '" data-v="-1" aria-label="往前"' + (prev ? '' : ' disabled') + '>‹</button><h1>' + t + '</h1><button data-a="' + a + '" data-v="1" aria-label="往後"' + (next ? '' : ' disabled') + '>›</button></div>';
+const line = (a, b, c) => '<div class="row"><span>' + a + (c ? '<span class="sub" style="display:block">' + c + '</span>' : '') + '</span><b class="r">' + b + '</b></div>';
+const ORANGE = ['缺下班', '缺上班', '未打卡', '遲到', '早退', '待確認'];
+const st = s => '<span class="' + (ORANGE.indexOf(s) >= 0 ? 'or' : s === '上班中' ? 'bl' : '') + '">' + esc(s) + '</span>';
+const span = d => d.in || d.out ? esc(d.in || '--:--') + ' – ' + esc(d.out || '--:--') : '';
+function dayRow(d, act, no) {
+  const right = d.in && d.out ? h2(d.reg + (d.total || d.ot || 0)) + ' 時' : '', note = [d.type !== '平日' ? d.type : '', d.edited ? '已修改' : ''].filter(Boolean).join('，');
+  return '<button class="day' + (d.in || d.out || d.st ? '' : ' off') + '" data-a="' + act + '" data-d="' + d.date + '" data-n="' + esc(no || '') + '"><b>' + md(d.date) + '</b><span>' + span(d) + (note ? '<span class="sub" style="display:block">' + esc(note) + '</span>' : '') + '</span><span class="r">' + (right ? '<b>' + right + '</b><br>' : '') + st(d.st) + '</span></button>';
+}
+const payLines = (L, amt) => L.map(l => line(esc(l.name), money(l.v.toFixed(2)), esc(l.note))).join('') + line('<b>應發金額</b>', '<span style="font-size:24px">' + money(amt) + ' 元</span>', '合計後無條件進位到元');
+const recBox = m => { const q = m.rec || {}; return (q.st === '已確認' ? '<p class="bl" style="margin-top:14px">你已確認無誤</p>' : '<div class="box"><b>' + esc(q.st) + '</b>' + (q.note ? '<div>你的問題：' + esc(q.note) + '</div>' : '') + (q.reply ? '<div>老闆回覆：' + esc(q.reply) + '</div>' : '') + (m.wait ? '<div>還有 ' + m.wait + ' 件待處理，處理完才能確認。</div>' : '') + '</div>') + '<div class="pair"><button class="btn" data-a="recok"' + (q.st === '已確認' || m.wait ? ' disabled' : '') + '>確認無誤</button><button class="btn w" data-a="recno">有問題</button></div>'; };
+const recSt = q => q ? '<span class="' + (q.st === '已確認' ? 'bl' : 'or') + '">' + esc(q.st) + '</span>' : '';
+const names = (t, L) => '<p style="margin-top:8px"><b>' + t + ' ' + L.length + ' 人</b>' + (L.length ? '：' + esc(L.join('、')) : '') + '</p>';
+const VIEW = {
+  poll(L) {
+    return '<h1>通知</h1>' + (L.length ? L.map(p => '<div class="card"><h1>' + esc(p.text) + '</h1><p class="sub" style="margin-top:6px">' + (!p.ask ? esc(p.time.slice(5)) : p.on ? esc(p.end.slice(5)) + ' 前回覆' : '已截止') + (p.my ? '，你回覆：' + esc(p.my) + '來' : '') + '</p>' + (p.ask && p.on ? '<div class="pair"><button class="btn' + (p.my === '可以' ? '' : ' g') + '" data-a="vote" data-n="' + esc(p.id) + '" data-v="1"' + (p.full && p.my !== '可以' ? ' disabled' : '') + '>' + (p.full && p.my !== '可以' ? '名額已滿' : '可以來') + '</button><button class="btn' + (p.my === '不能' ? '' : ' g') + '" data-a="vote" data-n="' + esc(p.id) + '" data-v="">不能來</button></div>' : '') + '</div>').join('') : '<p style="margin-top:12px">目前沒有通知。</p>');
+  },
+  ask(d) {
+    return '<h1>通知</h1><button class="btn" style="margin-top:14px;max-width:420px" data-a="newpoll">新增通知</button>' + (d.list.length ? d.list.map(p => '<div class="card"><h1>' + esc(p.text) + '</h1><p class="sub" style="margin-top:6px">' + esc(p.to) + '，' + (!p.ask ? esc(p.time.slice(5)) + (p.sent ? '，已發 ' + p.sent + ' 則' : '，還沒發送') : p.on ? esc(p.end.slice(5)) + ' 截止' : '已結束') + (p.max ? '，名額 ' + p.max + ' 人' : '') + '</p>' + (p.ask ? '<div class="sum"><div><b>' + p.yes.length + '</b>可以來</div><div><b>' + p.no.length + '</b>不能來</div><div><b>' + p.none.length + '</b>還沒回</div></div>' + names('可以來', p.yes) + names('不能來', p.no) + names('還沒回', p.none) : '')
+      + (p.on ? '<div class="pair"><button class="btn" data-a="' + (d.bot ? 'botpoll' : 'sendpoll') + '" data-v="' + esc(p.id) + '"' + (p.link || !p.ask ? '' : ' disabled') + '>' + (d.bot ? p.sent ? (p.ask ? '提醒還沒回的人' : '再發一次') : '發送 LINE 通知' : '傳到 LINE') + '</button>' + (p.ask ? '<button class="btn w" data-a="endpoll" data-v="' + esc(p.id) + '">結束回覆</button>' : '') + '</div>' + (d.bot ? '<button class="btn g" style="margin-top:10px" data-a="sendpoll" data-v="' + esc(p.id) + '">改貼到 LINE 群組</button>' : '') + (p.link || !p.ask ? '' : '<p class="sub" style="margin-top:8px">請先在「設定」填 LIFF 網址，才能傳連結。員工也可以自己打開「通知」回覆。</p>') : '') + '</div>').join('') : '<p style="margin-top:14px">還沒有通知。例如：明天 9 點加班。</p>');
+  },
+  punch(m) {
+    const can = passEnd > Date.now(), inn = !!m.in, out = !!m.out;
+    return '<p style="text-align:center"><b>' + md(m.date) + '</b>，' + esc(m.type) + '，' + esc(m.shift) + '</p><div class="clock" id="clk"></div>'
+      + '<div class="io"><div>上班<b>' + (esc(m.in) || '--:--') + '</b></div><div>下班<b>' + (esc(m.out) || '--:--') + '</b></div></div>'
+      + (can ? '<div class="punch">' + (inn || out ? '<button data-a="punch" data-v="下班"' + (out ? ' class="g"' : '') + '>' + (out ? '重新打下班卡' : '下班') + '</button>' : '<button data-a="punch" data-v="上班">上班</button><button class="g" data-a="punch" data-v="下班">下班</button>') + '</div><p class="sub" id="left" style="text-align:center;margin-top:12px"></p>'
+        : B.liff ? '<button class="scan" data-a="scanqr">' + SCAN + '<h1>' + (passEnd ? '已過期，重新掃描' : '掃描 QR code') + '</h1><p>對準門口的螢幕</p></button>'
+        : '<div class="scan">' + SCAN + '<h1>' + (passEnd || B.scan === 'old' ? 'QR code 已過期' : '請掃門口的 QR code') + '</h1><p>' + (passEnd || B.scan === 'old' ? '請用手機相機重新掃描門口螢幕' : '用手機相機掃描，會自動打開打卡畫面') + '</p></div>')
+      + (m.todo.length ? '<div class="box"><b>本月有 ' + m.todo.length + ' 天漏打卡</b>' + m.todo.map(t => '<div class="row" style="border-color:#F1D3AE"><span>' + md(t.date) + ' ' + esc(t.text) + '</span><button class="btn s w" data-a="fix" data-d="' + t.date + '" data-v="' + (t.text.indexOf('缺上班') === 0 ? '上班' : '下班') + '">申請補打卡</button></div>').join('') + '</div>' : '');
+  },
+  mine(m) {
+    return move(ymT(m.ym), 'ym', true, m.ym < srvD().slice(0, 7)) + '<div class="sum"><div><b>' + h2(m.reg) + '</b>正常工時</div><div><b>' + h2(m.wd) + '</b>平日加班</div><div><b>' + h2(m.rest) + '</b>休息日加班</div></div>'
+      + (m.closed ? payLines(m.lines, m.amount) : m.open ? '<h2>對帳</h2><p class="sub">這是預估薪水，請確認工時和金額。</p>' + payLines(m.lines, m.amount) + recBox(m) : '<p class="sub">單位是小時。加班要等老闆確認才會計入，薪水在開放對帳或月結後顯示。</p>')
+      + '<button class="btn g" style="margin-top:14px" data-a="fix"' + (m.closed ? ' disabled' : '') + '>申請補打卡</button>'
+      + (m.fixes.length ? '<h2>補打卡申請</h2>' + m.fixes.map(f => line(md(f.date) + ' ' + esc(f.type) + ' ' + esc(f.time), '<span class="' + (f.st === '已核准' ? 'bl' : 'or') + '">' + esc(f.st) + '</span>', esc(f.reason))).join('') : '')
+      + '<h2>每日紀錄</h2>' + (m.days.length ? m.days.slice().reverse().filter(d => d.date <= srvD()).map(d => dayRow(d, m.closed ? '' : 'fix')).join('') : '<p class="sub">這個月還沒有紀錄。</p>');
+  },
+  today(t) {
+    const ot = t.todo.filter(x => x.kind === 'ot'), n = f => t.list.filter(f).length;
+    return '<div class="cols"><div>' + move((t.date === t.today ? '今天 ' : '') + md(t.date), 'date', true, t.date < t.today) + '<div class="sum"><div><b>' + n(x => x.in) + '</b>已到</div><div><b>' + n(x => !x.in) + '</b>未到</div><div><b>' + n(x => x.st === '遲到') + '</b>遲到</div></div>'
+      + (t.list.length ? t.list.map(x => '<button class="row" data-a="day" data-n="' + esc(x.no) + '" data-d="' + t.date + '"><span><b>' + esc(x.name) + '</b><span class="sub" style="display:block">' + (span(x) || '&nbsp;') + '</span></span><span class="r">' + st(x.st) + '</span></button>').join('') + '<p class="sub" style="margin-top:10px">點員工可以修改打卡時間。</p>' : '<p>還沒有員工，請到「設定」新增。</p>')
+      + '</div><div>' + (t.lines.length ? '<h2>LINE 綁定審核</h2><p class="sub">請先當面確認是本人的 LINE，再按核准。</p>' + t.lines.map(q => '<div class="row" style="flex-wrap:wrap"><span><b>' + esc(q.name) + '</b> <span class="sub">' + esc(q.tel || q.no) + '</span><span style="display:block">LINE：' + esc(q.line) + '</span><span class="sub">' + esc(q.time.slice(0, 16)) + '</span></span><span class="r" style="display:flex"><button class="btn s" data-a="okline" data-n="' + esc(q.no) + '" data-v="' + esc(q.id) + '">核准</button><button class="btn s g" style="margin-left:8px" data-a="noline" data-n="' + esc(q.no) + '" data-v="' + esc(q.id) + '">不核准</button></span></div>').join('') : '')
+      + (t.works.length ? '<h2>工讀生申請</h2><p class="sub">請先確認是本人，再按處理。</p>' + t.works.map(w => '<div class="row"><span><b>' + esc(w.name) + '</b> <span class="sub">' + esc(w.tel) + '</span><span style="display:block">LINE：' + esc(w.line) + (w.old ? '，<span class="bl">以前來過</span>' : '') + '</span></span><button class="btn s" data-a="dowork" data-v="' + esc(w.id) + '">處理</button></div>').join('') : '')
+      + (t.fixes.length ? '<h2>補打卡審核</h2>' + t.fixes.map(f => '<div class="row" style="flex-wrap:wrap"><span><b>' + esc(f.name) + '</b> ' + md(f.date) + ' ' + esc(f.type) + ' ' + esc(f.time) + '<span class="sub" style="display:block">' + esc(f.reason) + '</span></span><span class="r" style="display:flex"><button class="btn s" data-a="okfix" data-v="' + esc(f.id) + '">核准</button><button class="btn s g" style="margin-left:8px" data-a="nofix" data-v="' + esc(f.id) + '">不核准</button></span></div>').join('') : '')
+      + '<h2>待處理</h2>' + (t.todo.length ? (ot.length > 1 ? '<button class="btn g" data-a="okall">' + ot.length + ' 筆加班全部照打卡時間確認</button>' : '') + t.todo.map(x => '<div class="row"><span><b>' + esc(x.name) + '</b> ' + md(x.date) + '<span class="sub" style="display:block">' + esc(x.text) + '</span></span><button class="btn s ' + (x.kind === 'ot' ? '' : 'w') + '" data-a="day" data-n="' + esc(x.no) + '" data-d="' + x.date + '">' + (x.kind === 'ot' ? '確認' : '處理') + '</button></div>').join('') : '<p>沒有待處理的異常。</p>') + '</div></div>';
+  },
+  pay(m) {
+    const bad = m.list.reduce((s, x) => s + x.issues.length, 0), sum = m.list.reduce((s, x) => s + x.amount, 0), W = m.list.filter(x => x.warn.length);
+    return move(ymT(m.ym), 'ym', true, m.ym < srvD().slice(0, 7)) + '<p style="margin-top:14px">' + (m.closed ? '已月結（' + esc(m.closed.slice(0, 16)) + '）' : '未月結，金額會變動') + '</p><div class="pay">' + money(sum) + ' <small>元</small></div>'
+      + (m.list.length ? '<table class="wt"><thead><tr><th>員工</th><th>正常工時</th><th>平日加班</th><th>休息日加班</th><th>每小時工資</th><th>應發金額</th></tr></thead><tbody>' + m.list.map(x => '<tr><td><button data-a="slip" data-n="' + esc(x.no) + '">' + esc(x.name) + '</button>' + (x.issues.length ? ' <span class="or">' + x.issues.length + ' 件異常</span>' : '') + (x.rec ? ' <span style="display:block">' + recSt(x.rec) + '</span>' : '') + '</td><td class="d" data-l="正常工時">' + h2(x.reg) + '</td><td class="d" data-l="平日加班">' + h2(x.wd) + '</td><td class="d" data-l="休息日加班">' + h2(x.rest) + '</td><td class="z">' + money(x.hour.toFixed(2)) + '</td><td class="a">' + money(x.amount) + '</td></tr>').join('') + '</tbody></table>' : '<p>這個月沒有員工資料。</p>')
+      + (W.length ? '<div class="box"><b>提醒</b>' + W.map(x => '<div>' + esc(x.name) + '：' + esc(x.warn.join('；')) + '</div>').join('') + '</div>' : '')
+      + (m.closed ? '' : m.list.filter(x => x.rec && x.rec.st === '有問題').map(x => '<div class="box"><b>' + esc(x.name) + '說有問題</b><div>' + esc(x.rec.note) + '</div><button class="btn s w" style="margin-top:10px" data-a="reprec" data-n="' + esc(x.no) + '">處理後回覆</button></div>').join('')
+        + '<div style="max-width:420px;margin-top:20px"><button class="btn g" data-a="item"' + (m.list.length ? '' : ' disabled') + '>薪資加項或扣項</button>' + (m.open ? '<p class="bl" style="margin-top:12px">已開放對帳，' + m.list.filter(x => x.rec && x.rec.st === '已確認').length + ' / ' + m.list.length + ' 人已確認</p>' : '<button class="btn g" style="margin-top:12px" data-a="openrec"' + (m.list.length ? '' : ' disabled') + '>開放員工對帳</button>') + '</div>')
+      + '<div style="max-width:420px;margin-top:20px">' + (m.closed ? '<button class="btn" data-a="xlsx">匯出 Excel</button><button class="btn g" style="margin-top:12px" data-a="reopen">取消月結</button>'
+        : (bad ? '<div class="box" style="margin:0 0 12px">還有 ' + bad + ' 件異常，處理完才能月結。</div><button class="btn w" data-a="tab" data-v="today" style="margin-bottom:12px">去處理異常</button>' : '') + '<button class="btn" data-a="close"' + (bad || !m.canClose || !m.list.length ? ' disabled' : '') + '>月結</button>' + (m.canClose ? '' : '<p class="sub" style="margin-top:8px">下個月 1 日起才能月結。</p>') + '<button class="btn g" style="margin-top:12px" data-a="xlsx">匯出 Excel（試算）</button>') + '</div>';
+  },
+  set(d) {
+    const empRow = e => '<button class="row" data-a="emp" data-n="' + esc(e.no) + '"><span><b>' + esc(e.name) + '</b> <span class="sub">' + esc(e.tel || e.no) + '</span>' + (e.on ? (d.s.line ? '<span class="sub" style="display:block">' + (e.line ? 'LINE：' + esc(e.line) : '未綁定 LINE') + '</span>' : '') : '<span style="display:block">' + (e.rate ? '<span class="' + (e.rate === '可再找回' ? 'bl' : 'sub') + '">' + esc(e.rate) + '</span> ' : '') + '<span class="sub">' + esc(e.memo) + '</span></span>') + '</span><span class="r">' + e.type + ' ' + money(e.pay) + '</span></button>';
+    const c = d.s.cfg, f = (k, t, x, h) => '<label>' + t + (h ? '<span class="sub" style="display:block;font-weight:400">' + h + '</span>' : '') + '<input data-k="' + k + '" value="' + esc(c[k]) + '" ' + (x || '') + '></label>', w = (k, t) => '<label>' + t + '<select data-k="' + k + '">' + [0, 1, 2, 3, 4, 5, 6].map(i => '<option value="' + i + '"' + (String(i) === c[k] ? ' selected' : '') + '>星期' + '日一二三四五六'[i] + '</option>').join('') + '</select></label>', ta = (k, t, h) => '<label>' + t + '<span class="sub" style="display:block;font-weight:400">' + h + '</span><textarea data-k="' + k + '" rows="4">' + esc(c[k].split(',').join('\n')) + '</textarea></label>';
+    return '<div class="cols"><div><h1>員工</h1>' + d.staff.filter(e => e.on).map(empRow).join('')+ '<button class="btn" style="margin-top:14px" data-a="emp">新增員工</button>' + (d.staff.some(e => !e.on) ? '<h2>已離職</h2>' + d.staff.filter(e => !e.on).sort((a, b) => (b.rate === '可再找回') - (a.rate === '可再找回')).map(empRow).join('') : '')
+      + '<h2>門口螢幕</h2>' + (d.s.gateUrl ? '<p>用門口的舊手機或平板打開這個網址。不要傳給員工，否則在家也看得到 QR code。</p><textarea id="gurl" readonly rows="3" aria-label="門口網址">' + esc(d.s.gateUrl) + '</textarea><button class="btn g" style="margin-top:10px" data-a="copy">複製門口網址</button>' : '<div class="box">還沒取得網址，請先部署成網頁應用程式。</div>') + '<button class="btn w" style="margin-top:10px" data-a="regate">更換門口網址</button></div>'
+      + '<form data-f="cfg"><h2 style="margin-top:0;font-size:24px">規則</h2>' + f('工廠名稱', '工廠名稱', 'maxlength="30"') + '<div class="two">' + f('上班時間', '上班', 'type="time"') + f('下班時間', '下班', 'type="time"') + f('休息開始', '休息開始', 'type="time"') + f('休息結束', '休息結束', 'type="time"') + w('休息日星期', '休息日') + w('例假星期', '例假') + '</div>'
+      + '<div class="lab">加班倍率<div class="sub" style="font-weight:400">前 2 小時、第 3–8 小時、休息日第 9 小時起</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:10px">' + ['加班倍率1', '加班倍率2', '加班倍率3'].map(k => '<input data-k="' + k + '" aria-label="' + k + '" value="' + esc(c[k]) + '">').join('') + '</div></div>'
+      + ta('最低工資', '最低工資', '一行一年，年:月薪:時薪') + ta('國定假日', '國定假日', '一行一天，包含補假日') + f('網址', '打卡網址', '', '留空會自動取得') + f('LIFF網址', 'LIFF 網址', 'placeholder="https://liff.line.me/…"', '填了以後，門口 QR code 會在 LINE 裡打開') + '<p class="err" id="cerr" role="alert"></p><button class="btn" style="margin-top:14px">儲存規則</button><p class="sub" style="margin-top:10px">版本 ' + esc(d.s.version) + '</p></form></div>';
+  }
+};
+
+// ---------- 彈出視窗 ----------
+function sheet(title, h) { $('dlg').innerHTML = '<div class="hd"><h1>' + title + '</h1><button data-a="shut">關閉</button></div>' + h; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; }
+function shut() { if ($('dlg').open) $('dlg').close(); }
+function say(m, bad) { cover('<h1>' + esc(m) + '</h1>', bad); }
+function cover(h, bad, btn) { $('cover').innerHTML = '<div class="big' + (bad ? ' bad' : '') + '">' + h + '<button class="btn" data-a="uncover">' + (btn || '完成') + '</button></div>'; const b = $('cover').querySelector('.btn'); b.focus(); }
+function ask(t, p, yes, act, extra) { sheet(esc(t), '<form data-f="ask"><p style="margin-top:10px">' + p + '</p>' + (extra || '') + '<p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">' + yes + '</button></form>'); ask.act = act; }
+const val = id => { const e = $(id); return e ? e.value.trim() : ''; };
+function fixForm(date, type) {
+  sheet('申請補打卡', '<form data-f="fix"><label for="fd">日期</label><input id="fd" type="date" max="' + srvD() + '" value="' + (date || srvD()) + '"><label for="fk">要補哪一個</label><select id="fk"><option' + (type === '下班' ? '' : ' selected') + '>上班</option><option' + (type === '下班' ? ' selected' : '') + '>下班</option></select><label for="ft">時間</label><input id="ft" type="time"><label for="fr">原因</label><input id="fr" maxlength="100" placeholder="例如：忘記打卡"><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">送出申請</button><p class="sub" style="margin-top:10px">老闆核准後才會計入工時。</p></form>');
+}
+async function dayForm(no, date) {
+  let d; try { d = await call('day', { no: no, date: date }); } catch (e) { return say(e.msg, true); }
+  const hol = d.type === '國定假日' || d.type === '例假', lock = d.closed;
+  dayForm.cur = d;
+  sheet(esc(d.name) + ' ' + md(d.date), '<p class="sub">' + esc(d.type) + (lock ? '，已月結，不能修改' : '') + '</p>'
+    + (!lock && !hol && d.ot ? '<form data-f="ot"><label for="om">加班分鐘<span class="sub" style="display:block;font-weight:400">打卡算出 ' + d.ot + ' 分（' + hm(d.ot) + '）' + (d.okOt === null ? '，待確認' : '，已確認 ' + d.okOt + ' 分') + '</span></label><input id="om" type="number" inputmode="numeric" min="0" max="' + d.ot + '" value="' + (d.okOt === null ? d.ot : d.okOt) + '"><p class="err" id="oerr" role="alert"></p><button class="btn" style="margin-top:10px">確認加班</button></form>' : '')
+    + (!lock && hol ? '<form data-f="hol"><label for="hp">這天要加給的工資（元）<span class="sub" style="display:block;font-weight:400">假日出勤不自動計算，請輸入金額</span></label><input id="hp" type="number" inputmode="numeric" min="0" value="' + esc(d.hol) + '"><p class="err" id="herr" role="alert"></p><button class="btn" style="margin-top:10px">確認金額</button></form>' : '')
+    + (lock ? '<p style="margin-top:12px"><b>' + (span(d) || '沒有打卡') + '</b></p>' : '<form data-f="day"><div class="two"><label>上班<input id="di" type="time" value="' + esc(d.in) + '"></label><label>下班<input id="do" type="time" value="' + esc(d.out) + '"></label></div><label for="dr">修改原因</label><input id="dr" maxlength="100" placeholder="例如：設備故障"><p class="err" id="err" role="alert"></p><button class="btn g" style="margin-top:10px">儲存打卡時間</button></form>')
+    + (d.logs.length ? '<h2>修改紀錄</h2>' + d.logs.map(l => '<div style="padding:10px 0;border-bottom:1px solid var(--line)"><b>' + esc(l.who) + '</b> <span class="sub">' + esc(l.time.slice(0, 16)) + '</span><div>' + esc(l.before) + ' → ' + esc(l.after) + '</div><div class="sub">' + esc(l.reason) + '</div></div>').join('') : ''));
+}
+function empForm(no) {
+  const e = no ? D.set.staff.find(x => x.no === no) : { type: '時薪', hire: srvD() };
+  empForm.no = no || '';
+  sheet(no ? '修改員工' : '新增員工', (no && !e.on ? '<form data-f="rate"><p class="sub">' + (e.lineId ? 'LINE ID：' + esc(e.lineId) : '沒有填 LINE ID') + '</p><label for="rt">以後還要再找嗎？</label><select id="rt">' + ['', '可再找回', '不再找'].map(v => '<option value="' + v + '"' + (v === (e.rate || '') ? ' selected' : '') + '>' + (v || '還沒決定') + '</option>').join('') + '</select><label for="rm">表現註記（只有老闆看得到）</label><textarea id="rm" rows="3" maxlength="200">' + esc(e.memo) + '</textarea>' + (e.agree ? '' : '<label class="ck"><input id="ra" type="checkbox"><span>已取得本人同意，保留聯絡資料</span></label>') + '<p class="err" id="rterr" role="alert"></p><button class="btn" style="margin-top:10px">儲存評價</button></form><h2>員工資料</h2>' : '') + '<form data-f="emp"><div class="two"><label>手機號碼<input id="eno" type="tel" inputmode="numeric" maxlength="16" value="' + esc(e.tel) + '"></label><label>姓名<input id="ena" maxlength="20" value="' + esc(e.name) + '"></label><label>薪資制<select id="ety"><option' + (e.type === '時薪' ? ' selected' : '') + '>時薪</option><option' + (e.type === '月薪' ? ' selected' : '') + '>月薪</option></select></label><label>金額（元）<input id="epa" type="number" inputmode="numeric" value="' + esc(e.pay) + '"></label><label>到職日<input id="ehi" type="date" value="' + esc(e.hire) + '"></label>' + (no ? '<label>離職日<input id="ele" type="date" value="' + esc(e.leave) + '"></label>' : (D.set.s.line ? '' : '<label>初始密碼<input id="epw" autocomplete="off"></label>')) + '</div><p class="sub" style="margin-top:10px">' + (no ? '離職請填離職日，隔天起不能打卡，60 天內員工仍可查看紀錄。' : '初始密碼至少 6 個字，員工第一次登入會要求更改。') + '</p><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:10px">儲存</button></form>'
+    + (no && D.set.s.line ? (e.line ? '<h2>LINE</h2><p>已綁定：' + esc(e.line) + '</p><button class="btn w" style="margin-top:10px" data-a="unline">解除綁定</button>' : '<h2>LINE</h2><p class="sub">還沒綁定。員工用 LINE 登入並填手機號碼後，會出現在「管理」。</p>') : no ? '<form data-f="rpw"><label for="rp">重設密碼</label><input id="rp" autocomplete="off" placeholder="輸入新的初始密碼"><p class="err" id="rerr" role="alert"></p><button class="btn g" style="margin-top:10px">重設密碼</button></form>' : ''));
+}
+function itemForm(no) {
+  const L = D.pay.list;
+  sheet('薪資加項或扣項', '<form data-f="item"><p class="sub">' + ymT(D.pay.ym) + '</p><label for="it">給誰</label><select id="it">' + [['全部', '全部員工'], ['月薪', '全部月薪員工'], ['時薪', '全部時薪員工']].concat(L.map(x => [x.no, x.name + '（' + x.type + '）'])).map(o => '<option value="' + esc(o[0]) + '"' + (o[0] === no ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select><label for="in">項目名稱</label><input id="in" maxlength="20" placeholder="例如：年終獎金"><div class="two"><label>加或扣<select id="is"><option value="1">加</option><option value="-1">扣</option></select></label><label>單位<select id="iu"><option value="元">元</option><option value="月">個月本薪</option></select></label></div><label for="iv">數字</label><input id="iv" type="number" inputmode="decimal" step="any" min="0" placeholder="例如：5000，或 1"><p class="sub" style="margin-top:10px">年終和「個月本薪」只給月薪員工。扣項只能用在法定或雙方約定的項目，例如勞健保自付額。</p><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">新增</button></form>');
+}
+function workDo(id) {
+  const w = D.today.works.find(x => x.id === id), o = w.old; workDo.id = id;
+  sheet(esc(w.name), '<p class="sub">' + esc(w.tel) + '，LINE：' + esc(w.line) + '</p>' + (o ? '<div class="box"><b>以前來過：' + esc(o.name) + '</b><div>' + esc(o.from) + ' 到 ' + esc(o.to) + '</div><div>' + esc([o.rate, o.memo].filter(Boolean).join('，')) + '</div></div>' : '') + '<form data-f="work2"><label for="wp">時薪（元）</label><input id="wp" type="number" inputmode="numeric"><div class="two"><label>開始<input id="wh" type="date" value="' + srvD() + '"></label><label>結束<input id="we" type="date"></label></div><p class="sub" style="margin-top:10px">未滿 18 歲要另備法定代理人同意書和年齡證明。</p><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">核准</button></form><button class="btn w" style="margin-top:12px" data-a="nowork">不核准</button>');
+}
+function pollForm() {
+  const d = D.ask, e = srvD();
+  sheet('新增通知', '<form data-f="poll"><label for="pt">內容</label><textarea id="pt" rows="3" maxlength="200" placeholder="例如：明天 9 點加班"></textarea><label for="po">發給誰</label><select id="po"><option value="全部">全部員工</option><option value="時薪">全部時薪員工（工讀生）</option><option value="月薪">全部月薪員工</option><option value="指定">指定人員</option></select><div id="pn" hidden>' + (d.staff.map(x => '<label class="ck"><input type="checkbox" value="' + esc(x.no) + '"><span>' + esc(x.name) + '，' + esc(x.type) + '</span></label>').join('') || '<p>還沒有員工。</p>') + '</div><label class="ck"><input id="pa" type="checkbox"><span>要員工回覆「可以來」或「不能來」，並統計人數</span></label><div id="pq" hidden><label for="pe">回覆期限</label><input id="pe" type="datetime-local" value="' + e + 'T20:00"><label for="pm">名額（不限就留空）</label><input id="pm" type="number" inputmode="numeric" min="1"></div><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">建立通知</button></form>');
+}
+async function sendPoll(id) {   // 用 LINE 的選人畫面傳出去，不佔官方帳號的則數；不能用時改成複製
+  const p = D.ask.list.find(x => x.id === id), t = p.text + (p.ask ? '\n' + p.end.slice(5) + ' 前請按連結回覆：\n' + p.link : '');
+  if (B.liff && liff.isApiAvailable && liff.isApiAvailable('shareTargetPicker')) try { const r = await liff.shareTargetPicker([{ type: 'text', text: t }]); if (r) say('已傳送'); return; } catch (e) { }
+  sheet('傳到 LINE', '<p>複製下面的文字，貼到工廠的 LINE 群組。</p><textarea id="ptxt" readonly rows="6" aria-label="通知內容">' + esc(t) + '</textarea><button class="btn" style="margin-top:12px" data-a="cppoll">複製</button>');
+}
+function slip(no) {
+  const x = D.pay.list.find(p => p.no === no);
+  sheet(esc(x.name) + ' ' + ymT(D.pay.ym), '<p class="sub" style="margin-bottom:8px">' + x.type + ' ' + money(x.pay) + ' 元，每小時 ' + money(x.hour.toFixed(2)) + ' 元</p>' + payLines(x.lines, x.amount)
+    + (!D.pay.closed ? (x.items.length ? '<h2>加項和扣項</h2>' + x.items.map(i => '<div class="row"><span>' + esc(i.name) + ' ' + (i.unit === '月' ? i.num + ' 個月' : money(i.num) + ' 元') + '</span><button class="btn s w" data-a="delitem" data-v="' + esc(i.id) + '">刪除</button></div>').join('') : '') + '<button class="btn g" style="margin-top:14px" data-a="item" data-n="' + esc(x.no) + '">新增加項或扣項</button>' : '')
+    + (x.issues.length ? '<div class="box"><b>月結前要處理</b>' + x.issues.map(i => '<div>' + md(i.date) + ' ' + esc(i.text) + '</div>').join('') + '</div>' : '') + (x.warn.length ? '<div class="box">' + x.warn.map(esc).join('<br>') + '</div>' : '') + '<h2>每日明細</h2>' + x.days.map(d => dayRow(d, 'day', no)).join(''));
+}
+
+// ---------- 打卡 ----------
+async function punch(type, again) {
+  let r;
+  try { r = await call('punch', { type: type, pass: B.pass, again: !!again }); }
+  catch (e) {
+    if (e.code === 'LOGIN' || e.code === 'CHANGE') return;
+    if (e.code === 'RESCAN') { passEnd = 1; load(); }
+    return cover('<h1>' + (e.net ? '打卡沒有完成' : '沒有打卡') + '</h1><p>' + esc(e.net ? '沒有連上網路。連線後請看上下班時間，沒有顯示就再打一次。' : e.msg) + '</p>', true, '知道了');
+  }
+  if (r.early) return ask('確定要下班嗎？', '今天 ' + esc(r.in) + ' 才打上班卡，現在是 ' + esc(r.time) + '。如果是誤按，請關閉這個視窗，不會留下紀錄。', '確定下班', () => punch('下班', true));
+  if (r.again) return ask('重新打下班卡？', '今天 ' + esc(r.old) + ' 已打過下班卡，要改成現在的 ' + esc(r.time) + ' 嗎？', '改成 ' + esc(r.time), () => punch('下班', true));
+  setMe(r.me); D.punch = r.me; $('main').innerHTML = VIEW.punch(r.me); tick();
+  cover('<h1>' + (r.dup ? esc(type) + '卡已記錄' : '已打' + esc(type) + '卡') + '</h1><div class="clock">' + esc(r.time) + '</div><p>' + esc(me.name) + (r.noIn ? '，今天沒有上班紀錄，請申請補打卡' : '') + '</p>');
+  if (navigator.vibrate) navigator.vibrate(120);
+}
+
+// ---------- 門口 QR ----------
+let gateD = null, lastTok = '';
+async function gate() {
+  $('app').hidden = true; $('cover').innerHTML = '<div class="gate"><h1>' + esc(B.factory) + '</h1><div id="qr"></div><div class="clock" id="clk"></div><p id="gm">連線中…</p></div>';
+  const get = async () => { try { const g = await call('gate', { key: B.gate }); skew = g.ms - Date.now(); gateD = g; } catch (e) { if (e.code === 'GATE') { gateD = null; $('gm').textContent = e.msg; $('qr').innerHTML = ''; B.dead = true; } } };
+  await get(); tick(); timers.push(setInterval(() => { if (!B.dead) get(); }, 180000));
+  const wake = () => { if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(() => { }); }; wake(); document.addEventListener('visibilitychange', wake);
+}
+function gateTick() {
+  if (B.dead || !$('qr')) return;
+  const t = (Date.now() + skew) / 1000, w = gateD && Math.floor(t / gateD.sec), x = gateD && gateD.list.find(l => l[0] === w);
+  if (!gateD) return;
+  if (!x || !gateD.url) { $('qr').innerHTML = ''; lastTok = ''; $('gm').textContent = gateD.url ? '網路中斷，請檢查 Wi-Fi。無法打卡請找老闆補登。' : '還沒部署成網頁應用程式'; return; }
+  if (x[1] !== lastTok) { lastTok = x[1]; const q = qrcode(0, 'M'); q.addData(gateD.url + '?k=' + x[1]); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); }
+  $('gm').textContent = '用手機相機掃描，' + Math.ceil(gateD.sec - t % gateD.sec) + ' 秒後更換';
+}
+function tick() {
+  const c = $('clk'); if (c) c.textContent = srvT();
+  if (B && B.gate) return gateTick();
+  const l = $('left'); if (l) { const s = Math.ceil((passEnd - Date.now()) / 1000); if (s > 0) l.textContent = '請在 ' + Math.floor(s / 60) + ':' + pad(s % 60) + ' 內完成打卡'; else if (D.punch && tab === 'punch') $('main').innerHTML = VIEW.punch(D.punch); }
+}
+
+// ---------- 匯出 Excel（直接產生 .xlsx，不需要外部服務） ----------
+function xlsx(sheets) {
+  const enc = new TextEncoder(), T = []; for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[i] = c >>> 0; }
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const col = n => n < 26 ? String.fromCharCode(65 + n) : col(Math.floor(n / 26) - 1) + col(n % 26), H = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>', X = 'http://schemas.openxmlformats.org/', M = X + 'spreadsheetml/2006/main';
+  const F = { '[Content_Types].xml': H + '<Types xmlns="' + X + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>',
+    '_rels/.rels': H + '<Relationships xmlns="' + X + 'package/2006/relationships"><Relationship Id="r1" Type="' + X + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': H + '<workbook xmlns="' + M + '" xmlns:r="' + X + 'officeDocument/2006/relationships"><sheets>' + sheets.map((s, i) => '<sheet name="' + esc(s.name) + '" sheetId="' + (i + 1) + '" r:id="r' + (i + 1) + '"/>').join('') + '</sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': H + '<Relationships xmlns="' + X + 'package/2006/relationships">' + sheets.map((s, i) => '<Relationship Id="r' + (i + 1) + '" Type="' + X + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rs" Type="' + X + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml': H + '<styleSheet xmlns="' + M + '"><fonts count="2"><font><sz val="12"/><name val="Microsoft JhengHei"/></font><font><b/><sz val="12"/><name val="Microsoft JhengHei"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6F0FF"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' };
+  sheets.forEach((s, i) => { F['xl/worksheets/sheet' + (i + 1) + '.xml'] = H + '<worksheet xmlns="' + M + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="' + s.rows[0].length + '" width="15" customWidth="1"/></cols><sheetData>' + s.rows.map((r, y) => '<row r="' + (y + 1) + '">' + r.map((v, x) => { const a = 'r="' + col(x) + (y + 1) + '"'; return typeof v === 'number' ? '<c ' + a + ' s="' + (Number.isInteger(v) && s.int && s.int.indexOf(x) >= 0 ? 3 : 2) + '"><v>' + v + '</v></c>' : '<c ' + a + ' t="inlineStr" s="' + (y ? 0 : 1) + '"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>'; }).join('') + '</row>').join('') + '</sheetData></worksheet>'; });
+  const out = [], cen = []; let off = 0; const u = (n, k) => { const a = []; while (k--) { a.push(n & 255); n = n >>> 8; } return a; };
+  Object.keys(F).forEach(n => { const nb = enc.encode(n), b = enc.encode(F[n]), h = [].concat(u(20, 2), u(0x800, 2), u(0, 2), u(0, 2), u(33, 2), u(crc(b), 4), u(b.length, 4), u(b.length, 4), u(nb.length, 2), u(0, 2)); out.push(new Uint8Array([80, 75, 3, 4].concat(h)), nb, b); cen.push(new Uint8Array([80, 75, 1, 2, 20, 0].concat(h, u(0, 2), u(0, 2), u(0, 2), u(0, 4), u(off, 4))), nb); off += 30 + nb.length + b.length; });
+  const cs = cen.reduce((s, b) => s + b.length, 0), k = Object.keys(F).length;
+  return new Blob(out.concat(cen, [new Uint8Array([80, 75, 5, 6, 0, 0, 0, 0].concat(u(k, 2), u(k, 2), u(cs, 4), u(off, 4), [0, 0]))]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+async function exportPay() {
+  const m = D.pay, r2 = v => Math.round(v / 60 * 100) / 100;
+  const b = xlsx([{ name: '薪資表', int: [10, 11, 12, 13], rows: [['手機號碼', '姓名', '薪資制', '正常工時', '平日加班', '休息日加班', '每小時工資', '假日工資', '應發金額', '狀態', '遲到(分)', '早退(分)', '未打卡天數', '未處理異常', '提醒']].concat(m.list.map(x => [x.tel || x.no, x.name, x.type, r2(x.reg), r2(x.wd), r2(x.rest), Math.round(x.hour * 100) / 100, x.hol, x.amount, m.closed ? '已月結' : '試算', x.late, x.early, x.absent, x.issues.length, x.warn.join('；')])) },
+    { name: '每日明細', rows: [['手機號碼', '姓名', '日期', '日別', '上班', '下班', '正常工時', '加班(打卡)', '加班(核准)', '狀態', '是否修改過']].concat(m.list.reduce((s, x) => s.concat(x.days.filter(d => d.in || d.out || d.st).map(d => [x.tel || x.no, x.name, d.date, d.type, d.in, d.out, r2(d.reg), r2(d.total || d.ot), d.okOt === undefined ? '' : r2(d.okOt), d.st, d.edited ? '是' : ''])), [])) }]);
+  const name = '薪資表-' + m.ym + (m.closed ? '' : '-試算') + '.xlsx';
+  if (API.save) return API.save(name, b);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+// ---------- 按鈕與表單 ----------
+const ACT = {
+  reload: () => load(), uncover: () => { $('cover').innerHTML = ''; }, shut: shut, tab: v => go(v),
+  ym: v => { view.ym = addYm(view.ym, +v); load(); }, date: v => { view.date = addDay(view.date, +v); load(); },
+  me: () => sheet(esc(me.name), (me.tel ? '<p class="sub">手機：' + esc(me.tel) + '</p>' : '') + (me.left ? '<p style="margin-top:8px">已於 ' + esc(me.left) + ' 離職，60 天內可以查看紀錄。</p><button class="btn" style="margin-top:14px" data-a="work">再次申請打工</button>' : '') + (me.line ? '<p class="sub">LINE：' + esc(me.line) + '</p>' : '<button class="btn g" style="margin-top:16px" data-a="cpw">更改密碼</button>') + '<button class="btn g" style="margin-top:12px" data-a="out">登出</button>'),
+  cpw: () => changePw(false), out: () => { setToken(''); login(); },
+  punch: v => punch(v), fix: (v, b) => fixForm(b.dataset.d, v), day: (v, b) => dayForm(b.dataset.n, b.dataset.d), emp: (v, b) => empForm(b.dataset.n), slip: (v, b) => slip(b.dataset.n), xlsx: exportPay,
+  liffin: () => liffIn(true), scanqr: scanQr, work: workForm, dowork: workDo, nowork: () => call('doWork', { id: workDo.id, ok: false }).then(done, e => say(e.msg, true)),
+  item: (v, b) => itemForm(b.dataset.n), delitem: v => call('delItem', { id: v }).then(done, e => say(e.msg, true)), openrec: () => ask('開放員工對帳？', '員工會看到 ' + ymT(D.pay.ym) + ' 的工時和預估薪水，可以按「確認無誤」或「有問題」。', '開放對帳', () => call('openRec', { ym: D.pay.ym }).then(done)),
+  reprec: (v, b) => { const no = b.dataset.n; ask('回覆員工', '請先改好打卡或薪資項目，再回覆。員工要重新確認一次。', '送出回覆', () => call('replyRec', { no: no, ym: D.pay.ym, reply: val('why') }).then(done), '<label for="why">回覆內容</label><input id="why" maxlength="200">'); },
+  recok: () => run('confirm', { ym: D.mine.ym, ok: true, amount: D.mine.amount }), recno: () => ask('哪裡有問題？', '例如：12/24 加班到 19:00，紀錄只到 18:30。', '送出', () => call('confirm', { ym: D.mine.ym, note: val('why') }).then(done), '<label for="why">說明</label><textarea id="why" rows="3" maxlength="200"></textarea>'),
+  vote: (v, b) => run('vote', { id: b.dataset.n, yes: !!v }), newpoll: pollForm, sendpoll: sendPoll,
+  botpoll: async v => { let q; try { q = await call('sendPoll', { id: v }); } catch (e) { return say(e.msg, true); } if (!q.n) return say(q.miss.length ? '這些人還沒綁定 LINE：' + q.miss.join('、') : '大家都回覆了', !!q.miss.length); ask('發送 LINE 通知？', (D.ask.list.find(x => x.id === v).ask ? '發給還沒回覆的 ' : '發給 ') + q.n + ' 人，會用掉 ' + q.n + ' 則。' + (q.left === null ? '' : '本月還剩 ' + q.left + ' 則。') + (q.miss.length ? '<br>沒綁定 LINE、收不到：' + esc(q.miss.join('、')) : '') + '<br>沒有加官方帳號為好友的人也收不到。', '發送', () => call('sendPoll', { id: v, go: true }).then(r => done().then(() => say('已發給 ' + r.n + ' 人')))); },
+  endpoll: v => ask('結束回覆？', '結束後不能再回覆，結果會保留。', '結束回覆', () => call('endPoll', { id: v }).then(done)),
+  cppoll: async () => { const t = $('ptxt'); try { await navigator.clipboard.writeText(t.value); shut(); say('已複製，請貼到 LINE 群組'); } catch (e) { t.focus(); t.select(); } },
+  okline: (v, b) => run('doLine', { no: b.dataset.n, id: v, ok: true }), noline: (v, b) => run('doLine', { no: b.dataset.n, id: v, ok: false }),
+  unline: () => { const no = empForm.no; ask('解除 LINE 綁定？', '解除後，這位員工要重新用 LINE 申請，核准前不能打卡。', '解除綁定', () => call('unLine', { no: no }).then(done)); },
+  okfix: v => run('doFix', { id: v, ok: true }), nofix: v => run('doFix', { id: v, ok: false }),
+  okall: () => { const L = D.today.todo.filter(x => x.kind === 'ot'); ask('全部確認加班？', L.length + ' 筆，共 ' + hm(L.reduce((s, x) => s + x.min, 0)) + '，都照打卡時間計算。', '全部確認', () => call('okOt', { items: L.map(x => ({ no: x.no, date: x.date, min: x.min })) }).then(done)); },
+  close: () => ask('月結 ' + ymT(D.pay.ym) + '？', (n => n ? '還有 ' + n + ' 人沒有確認對帳。' : '')(D.pay.list.filter(x => !x.rec || x.rec.st !== '已確認').length) + '月結後這個月的打卡和薪水會鎖住，不能再修改。', '月結', () => call('close', { ym: D.pay.ym }).then(done)),
+  reopen: () => ask('取消月結？', '取消後可以修改打卡，金額會用目前的薪資重新計算。', '取消月結', () => call('reopen', { ym: D.pay.ym, reason: val('why') }).then(done), '<label for="why">原因</label><input id="why" maxlength="100">'),
+  regate: () => ask('更換門口網址？', '舊網址會立刻失效，門口的裝置要重新打開新網址。', '更換', () => call('resetGate').then(done)),
+  copy: async () => { try { await navigator.clipboard.writeText($('gurl').value); say('已複製門口網址'); } catch (e) { $('gurl').focus(); $('gurl').select(); } }
+};
+const done = async r => { shut(); await load(); if (r && r.warn) say(r.warn, true); };
+async function run(a, d) { try { await call(a, d); await load(); } catch (e) { say(e.msg, true); } }
+const FORM = {
+  apply: () => call('lineApply', { ticket: lineBack.t, no: val('ano') }).then(waiting, e => { if (e.code === 'LINE') login(e.msg); else throw e; }),
+  work: () => call('workApply', { ticket: lineBack.t, name: val('wn'), tel: val('wt'), lineId: val('wl'), agree: $('wa').checked }).then(r => { shut(); if (me) { me = null; frame(); } waiting(r); }),
+  work2: () => call('doWork', { id: workDo.id, ok: true, pay: val('wp'), hire: val('wh'), leave: val('we') }).then(done),
+  rate: () => call('rate', { no: empForm.no, rate: val('rt'), memo: val('rm'), agree: !!($('ra') && $('ra').checked) }).then(done),
+  item: () => call('addItem', { ym: D.pay.ym, to: val('it'), name: val('in'), num: val('iv') === '' ? 0 : +val('is') * +val('iv'), unit: val('iu') }).then(r => done().then(() => say('已新增，' + r.count + ' 人'))),
+  poll: () => call('newPoll', { text: val('pt'), to: val('po'), ask: $('pa').checked, nos: Array.from($('pn').querySelectorAll('input:checked')).map(x => x.value), end: val('pe'), max: val('pm') }).then(done),
+  async login() { const no = val('no'); const r = await call('login', { no: no, pw: $('pw').value }); setToken(r.token); store.set('no', no.toUpperCase()); setMe(r.me); await enter(); },
+  async pw() { if ($('n1').value !== $('n2').value) throw { msg: '兩次輸入的新密碼不一樣' }; const r = await call('changePw', { old: $('old').value, pw: $('n1').value }); setToken(r.token); setMe(r.me); shut(); await enter(); },
+  async ask() { const d = $('dlg').innerHTML; await ask.act(); if ($('dlg').open && $('dlg').innerHTML === d) shut(); },
+  fix: () => call('askFix', { date: val('fd'), type: val('fk'), time: val('ft'), reason: val('fr') }).then(done).then(() => say('已送出申請')),
+  day: () => call('editDay', { no: dayForm.cur.no, date: dayForm.cur.date, in: val('di'), out: val('do'), reason: val('dr') }).then(done),
+  ot: () => call('okOt', { items: [{ no: dayForm.cur.no, date: dayForm.cur.date, min: val('om') === '' ? -1 : +val('om') }] }).then(done),
+  hol: () => call('holPay', { no: dayForm.cur.no, date: dayForm.cur.date, pay: val('hp') === '' ? '' : +val('hp') }).then(done),
+  emp: () => call('saveStaff', { isNew: !empForm.no, no: empForm.no, tel: val('eno'), name: val('ena'), type: val('ety'), pay: val('epa'), hire: val('ehi'), leave: val('ele'), pw: val('epw') }).then(done),
+  rpw: () => call('resetPw', { no: empForm.no, pw: val('rp') }).then(done).then(() => say('密碼已重設')),
+  cfg: f => { const c = {}; f.querySelectorAll('[data-k]').forEach(e => { c[e.dataset.k] = e.value; }); return call('saveSettings', { cfg: c }).then(async () => { B.factory = c['工廠名稱'].trim(); frame(); await load(); say('規則已儲存'); }); }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || !ACT[b.dataset.a]) return; const p = ACT[b.dataset.a](b.dataset.v, b); if (p && p.then && b.isConnected) { b.disabled = true; p.catch(() => { }).then(() => { b.disabled = false; }); } });
+document.addEventListener('click', e => { if (e.target.closest('[data-line]')) store.set('line', (B.line.match(/[?&]nonce=(\w+)/) || [])[1] || ''); });
+document.addEventListener('change', e => { if (e.target.id === 'po') $('pn').hidden = e.target.value !== '指定'; if (e.target.id === 'pa') $('pq').hidden = !e.target.checked; });
+document.addEventListener('submit', async e => {
+  const f = e.target, k = f.dataset.f; if (!k) return; e.preventDefault(); const b = f.querySelector('button.btn'), er = f.querySelector('.err'); if (b.disabled) return; b.disabled = true; if (er) er.textContent = '';
+  try { await FORM[k](f); } catch (x) { if (er) er.textContent = x.msg || NET; if (!x.msg) console.error(x); } b.disabled = false;
+});
+setInterval(() => { if (B) tick(); }, 500);
+
+async function start(boot) {
+  timers.forEach(clearInterval); timers = []; B = boot; D = {}; me = null; gateD = null; lastTok = ''; epoch++; shut(); $('cover').innerHTML = ''; $('app').hidden = false; frame();
+  document.title = B.factory + ' 打卡'; passEnd = B.pass ? Date.now() + Math.min(290000, (B.left || 300000) - 10000) : 0; token = store.get('token');
+  if (B.error) { $('main').innerHTML = '<h1>還不能使用</h1><div class="box">' + esc(B.error) + '</div>'; return; }
+  if (B.gate) return gate();
+  if (B.back) return lineBack();
+  if (B.liff) {   // 老闆的登入保留；員工每次都由 LINE 重新確認身分
+    if (token) try { const m = await call('me'); if (m.role === '老闆') { setMe(m); return await enter(); } } catch (e) { }
+    me = null; return liffIn();
+  }
+  if (!token) return login(B.lineErr);
+  $('main').innerHTML = '<p class="sub">讀取中…</p>';
+  try { setMe(await call('me')); await enter(); } catch (e) { if (e.code !== 'LOGIN') { $('main').innerHTML = '<div class="box">' + esc(e.msg || NET) + '</div><button class="btn g" style="margin-top:14px" data-a="again">再試一次</button>'; } }
+}
+ACT.again = () => start(B);
+/** LIFF 入口：config.js 填後台網址和 LIFF ID */
+async function startLiff(c) {
+  const b = { api: c.api, liff: true, factory: '工廠打卡', gate: '', pass: '', scan: '' }, fail = m => start(Object.assign(b, { error: m }));
+  if (!/^https:/.test(c.api || '') || !c.liffId) return fail('還沒設定好，請先填 config.js');
+  try { await liff.init({ liffId: c.liffId }); } catch (e) { console.error(e); return fail('LINE 沒有回應，請關閉後重新打開'); }
+  const q = new URLSearchParams(location.search); b.k = q.get('k') || ''; b.poll = q.get('p') || '';
+  if (q.get('k') || q.get('code')) history.replaceState(null, '', location.pathname);   // 重新整理時不要再用同一個 QR code
+  B = b; try { b.factory = (await call('hello')).factory; } catch (e) { return fail(e.msg || NET); }
+  return start(b);
+}
+const API = { start: start, startLiff: startLiff, xlsx: xlsx, save: null, setToken: setToken };
+return API;
+})();
+</script>
+<script>CLOCK.startLiff(CONFIG);</script>
+</body>
+</html>
