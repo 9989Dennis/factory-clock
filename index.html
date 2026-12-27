@@ -241,9 +241,11 @@ const ORANGE = ['缺下班', '缺上班', '未打卡', '待確認'];
 const st = s => '<span class="' + (ORANGE.indexOf(s) >= 0 ? 'or' : s === '上班中' ? 'bl' : '') + '">' + esc(s) + '</span>';
 const outT = d => d.in && d.out && d.out < d.in ? '翌日 ' + d.out : d.out;   // 過半夜 12 點下班
 const span = d => d.in || d.out ? esc(d.in || '--:--') + ' – ' + esc(outT(d) || '--:--') : '';
+/** 一天的工時明細：正常幾小時、加班幾小時。老闆核准的時數和打卡不同時，兩個都寫 */
+const split = d => !d.in || !d.out ? '' : [d.reg ? '正常 ' + d.reg / 60 + ' 小時' : '', d.ot ? '加班 ' + (d.okOt === undefined ? d.ot : d.okOt) / 60 + ' 小時' + (d.okOt === undefined || d.okOt === d.ot ? '' : '（打卡 ' + d.ot / 60 + '）') : ''].filter(Boolean).map(x => '<span style="display:block">' + x + '</span>').join('');
 function dayRow(d, act, no) {
   const right = d.in && d.out ? h2(d.reg + (d.total || d.ot || 0)) + ' 時' : '', note = [d.type !== '平日' ? d.type : '', d.src ? '電腦打卡' : '', d.edited ? '已修改' : ''].filter(Boolean).join('，');
-  return '<button class="day' + (d.in || d.out || d.st ? '' : ' off') + '" data-a="' + act + '" data-d="' + d.date + '" data-n="' + esc(no || '') + '"><b>' + md(d.date) + '</b><span>' + span(d) + (note ? '<span class="sub" style="display:block">' + esc(note) + '</span>' : '') + '</span><span class="r">' + (right ? '<b>' + right + '</b><br>' : '') + st(d.st) + '</span></button>';
+  return '<button class="day' + (d.in || d.out || d.st ? '' : ' off') + '" data-a="' + act + '" data-d="' + d.date + '" data-n="' + esc(no || '') + '"><b>' + md(d.date) + '</b><span>' + span(d) + split(d) + (note ? '<span class="sub" style="display:block">' + esc(note) + '</span>' : '') + '</span><span class="r">' + (right ? '<b>' + right + '</b><br>' : '') + st(d.st) + '</span></button>';
 }
 const payLines = (L, amt) => L.map(l => line(esc(l.name), money(l.v.toFixed(2)), esc(l.note))).join('') + line('<b>應發金額</b>', '<span style="font-size:24px">' + money(amt) + ' 元</span>', '合計後無條件進位到元');
 const recBox = m => { const q = m.rec || {}; return (q.st === '已確認' ? '<p class="bl" style="margin-top:14px">你已確認無誤</p>' : '<div class="box"><b>' + esc(q.st) + '</b>' + (q.note ? '<div>你的問題：' + esc(q.note) + '</div>' : '') + (q.reply ? '<div>老闆回覆：' + esc(q.reply) + '</div>' : '') + (m.wait ? '<div>還有 ' + m.wait + ' 件待處理，處理完才能確認。</div>' : '') + '</div>') + '<div class="pair"><button class="btn" data-a="recok"' + (q.st === '已確認' || m.wait ? ' disabled' : '') + '>確認無誤</button><button class="btn w" data-a="recno">有問題</button></div>'; };
