@@ -161,7 +161,7 @@ function calcMonth_(emp, ym) {
       continue;
     }
     const d = calcDay_(r['上班'], r['下班'], type, c), row = { date: date, type: type, in: r['上班'], out: r['下班'], reg: d.reg, ot: d.ot, st: '', edited: false, src: r['來源'] };
-    const both = r['上班'] && r['下班'], holiday = type === '國定假日' || type === '例假';
+    const both = r['上班'] && r['下班'], holiday = type === '國定假日';   // 例假和休息日算法相同
     if (!both && (r['上班'] || r['下班'])) {
       row.st = r['上班'] ? (live_(date, now) ? '上班中' : '缺下班') : '缺上班';
       if (row.st !== '上班中') issues.push({ no: emp['工號'], name: emp['姓名'], date: date, kind: 'punch', text: row.st + '打卡' });
@@ -172,7 +172,7 @@ function calcMonth_(emp, ym) {
     } else {
       if (type === '平日') t.reg += d.reg;
       if (d.ot) {
-        if (r['加班確認'] !== '是') { row.st = '待確認'; row.wait = true; issues.push({ no: emp['工號'], name: emp['姓名'], date: date, kind: 'ot', min: d.ot, text: (type === '平日' ? '加班 ' : '休息日出勤 ') + hmText_(d.ot) + '，待確認' }); }
+        if (r['加班確認'] !== '是') { row.st = '待確認'; row.wait = true; issues.push({ no: emp['工號'], name: emp['姓名'], date: date, kind: 'ot', min: d.ot, text: (type === '平日' ? '加班 ' : type + '出勤 ') + hmText_(d.ot) + '，待確認' }); }
         else {
           const m = Math.min(d.ot, Number(r['核准加班分鐘']) || 0); row.okOt = m; t.otAll += m;
           if (type === '平日') { t.wd1 += Math.min(m, 120); t.wd2 += Math.max(0, m - 120); }
@@ -195,9 +195,9 @@ function calcMonth_(emp, ym) {
   else add('月薪', active < n ? '在職 ' + active + ' 天 / ' + n + ' 天' : '', F_(pay * active, n));
   add('平日加班 前 2 小時', hmText_(t.wd1) + ' × ' + c.m1, part(t.wd1, c.m1));
   add('平日加班 第 3 小時起', hmText_(t.wd2) + ' × ' + c.m2, part(t.wd2, c.m2));
-  add('休息日 前 2 小時', hmText_(t.r1) + ' × ' + c.m1, part(t.r1, c.m1));
-  add('休息日 第 3–8 小時', hmText_(t.r2) + ' × ' + c.m2, part(t.r2, c.m2));
-  add('休息日 第 9 小時起', hmText_(t.r3) + ' × ' + c.m3, part(t.r3, c.m3));
+  add('休息日、例假 前 2 小時', hmText_(t.r1) + ' × ' + c.m1, part(t.r1, c.m1));
+  add('休息日、例假 第 3–8 小時', hmText_(t.r2) + ' × ' + c.m2, part(t.r2, c.m2));
+  add('休息日、例假 第 9 小時起', hmText_(t.r3) + ' × ' + c.m3, part(t.r3, c.m3));
   add('假日出勤工資', '老闆確認', F_(t.hol));
 
   const items = rows_('薪資項目').filter(i => i['工號'] === emp['工號'] && i['月份'] === ym).map(i => ({ id: i['編號'], name: i['名稱'], num: Number(i['數字']), unit: i['單位'] }));
@@ -259,7 +259,7 @@ function fillRec_(r) {   // 存檔前更新日別和異常狀態，試算表上�
   const type = r['日別'] = dayType_(r['日期']), d = calcDay_(r['上班'], r['下班'], type, cfg_()), s = [];
   if (!r['上班'] && r['下班']) s.push('缺上班');
   if (r['上班'] && !r['下班']) s.push(live_(r['日期'], now_()) ? '上班中' : '缺下班');
-  if ((type === '國定假日' || type === '例假') ? (d.total && r['假日工資'] === '') : (d.ot && r['加班確認'] !== '是')) s.push('待確認');
+  if (type === '國定假日' ? (d.total && r['假日工資'] === '') : (d.ot && r['加班確認'] !== '是')) s.push('待確認');
   r['異常狀態'] = s.join('、'); r['姓名'] = (emp_(r['工號']) || {})['姓名'] || '';
   return r;
 }
@@ -470,7 +470,7 @@ function okOt_(b, a) {
   a.items.forEach(i => {
     const r = rec_(i.no, i.date); if (!r) fail_('找不到打卡紀錄'); noClosed_(i.date, i.no);
     const type = dayType_(i.date), ot = calcDay_(r['上班'], r['下班'], type, cfg_()).ot, m = Number(i.min);
-    if (type === '國定假日' || type === '例假') fail_('假日出勤請輸入工資金額');
+    if (type === '國定假日') fail_('國定假日出勤請輸入工資金額');
     if (!Number.isInteger(m) || m < 0 || m > ot) fail_('加班時數要在 0 到 ' + ot / 60 + ' 小時之間');
     if (m % UNIT_) fail_('加班時數以 0.5 小時為單位');
     const before = r['加班確認'] === '是' ? '加班 ' + r['核准加班分鐘'] + ' 分' : '加班待確認';
@@ -482,7 +482,7 @@ function okOt_(b, a) {
 function holPay_(b, a) {
   const e = emp_(a.no), v = Number(a.pay);
   if (!e || !okDate_(a.date)) fail_('找不到資料'); noClosed_(a.date, a.no);
-  if (['國定假日', '例假'].indexOf(dayType_(a.date)) < 0) fail_('這天不是國定假日或例假');
+  if (dayType_(a.date) !== '國定假日') fail_('這天不是國定假日');
   if (a.pay === '' || !Number.isInteger(v) || v < 0 || v > 100000) fail_('請輸入 0 以上的整數金額'); if (a.check) return {};
   const r = rec_(a.no, a.date) || newRec_(a.no, a.date), before = r['假日工資'] === '' ? '' : '假日工資 ' + r['假日工資'] + ' 元';
   r['假日工資'] = String(v); saveRec_(r);
@@ -706,7 +706,7 @@ const API_ = {
   day(a) {   // 某人某天的紀錄和修改歷史
     auth_(a.token, '老闆'); const e = emp_(a.no); if (!e || !okDate_(a.date)) fail_('找不到資料');
     const r = rec_(a.no, a.date) || {}, type = dayType_(a.date);
-    return { no: a.no, name: e['姓名'], date: a.date, type: type, closed: closed_(a.date.slice(0, 7)).length > 0, paid: !!paid_(a.no, a.date.slice(0, 7)), in: r['上班'] || '', out: r['下班'] || '', ot: calcDay_(r['上班'], r['下班'], type, cfg_()).ot, okOt: r['加班確認'] === '是' ? Number(r['核准加班分鐘']) : null, hol: r['假日工資'] || '',
+    return { no: a.no, name: e['姓名'], date: a.date, type: type, wage: e['薪資制'], closed: closed_(a.date.slice(0, 7)).length > 0, paid: !!paid_(a.no, a.date.slice(0, 7)), in: r['上班'] || '', out: r['下班'] || '', ot: calcDay_(r['上班'], r['下班'], type, cfg_()).ot, okOt: r['加班確認'] === '是' ? Number(r['核准加班分鐘']) : null, hol: r['假日工資'] || '',
       logs: rows_('修改紀錄').filter(l => l['對象'] === '打卡 ' + a.no + ' ' + a.date).map(l => ({ who: l['修改人'], time: l['時間'], before: l['修改前'], after: l['修改後'], reason: l['原因'] })).reverse() };
   },
   saveDay(a) {   // 修改打卡的畫面只有一個儲存按鈕：時間、假日工資、加班一起存
@@ -717,7 +717,7 @@ const API_ = {
       if (hol) holPay_(b, Object.assign({ pay: a.hol }, d));
       if (!t && a.min !== undefined) okOt_(b, { items: [Object.assign({ min: a.min }, d)] });
       const r = rec_(a.no, a.date) || {}, type = dayType_(a.date);
-      return { ot: t && type !== '國定假日' && type !== '例假' ? calcDay_(r['上班'], r['下班'], type, cfg_()).ot : 0 };   // 改時間後加班要重新確認
+      return { ot: t && type !== '國定假日' ? calcDay_(r['上班'], r['下班'], type, cfg_()).ot : 0 };   // 改時間後加班要重新確認
     });
   },
   editDay(a) { return locked_(() => editDay_(auth_(a.token, '老闆'), a)); },
