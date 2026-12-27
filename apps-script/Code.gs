@@ -3,7 +3,7 @@
  * 所有時間、權限、薪水都在這裡判斷，手機畫面只負責顯示。
  * 名稱結尾有底線 _ 的函式，網頁無法直接呼叫。
  */
-const VERSION = '2.0.0-beta6';
+const VERSION = '2.0.0-beta7';
 const TZ = 'Asia/Taipei';
 const QR_SEC = 30;        // 門口 QR code 幾秒換一次
 const PASS_SEC = 300;     // 掃描後幾秒內要完成打卡
@@ -519,7 +519,7 @@ const API_ = {
         if (r['下班']) fail_('今天已有下班紀錄，請改用「補打卡」申請上班時間');
         setTimes_(r, now.time, '');
       } else {
-        if (r['上班'] && !r['下班'] && outMin_(r['上班'], now.time) - min_(r['上班']) < WAIT_MIN) fail_('剛剛 ' + r['上班'] + ' 已打上班卡，可以去上班了。' + WAIT_MIN + ' 分鐘後才能打下班卡。');
+        if (r['上班'] && !r['下班'] && outMin_(r['上班'], now.time) - min_(r['上班']) < WAIT_MIN) fail_('剛剛 ' + r['上班'] + ' 已打上班卡。' + WAIT_MIN + ' 分鐘後才能打下班卡。');
         if (r['下班'] && !a.again) return { again: true, day: day, old: r['下班'], time: now.time };
         if (!r['下班'] && r['上班'] && !a.again && outMin_(r['上班'], now.time) - min_(r['上班']) < EARLY_MIN) return { early: true, in: r['上班'], time: now.time };   // 剛上班就按下班，先問一次，避免誤按
         const before = recText_(r), had = !!r['下班'];
