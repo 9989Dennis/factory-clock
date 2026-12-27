@@ -3,7 +3,7 @@
  * 所有時間、權限、薪水都在這裡判斷，手機畫面只負責顯示。
  * 名稱結尾有底線 _ 的函式，網頁無法直接呼叫。
  */
-const VERSION = '2.0.0-beta5';
+const VERSION = '2.0.0-beta6';
 const TZ = 'Asia/Taipei';
 const QR_SEC = 30;        // 門口 QR code 幾秒換一次
 const PASS_SEC = 300;     // 掃描後幾秒內要完成打卡
@@ -11,6 +11,7 @@ const LOCK_FAILS = 5;     // 密碼連續錯幾次鎖定
 const LOCK_SEC = 600;     // 鎖定幾秒
 const VIEW_DAYS = 60;     // 離職後幾天內還能查看紀錄（不能打卡）
 const CUT = '06:00';      // 半夜 12 點到這個時間以前的下班，算前一天的班
+const WAIT_MIN = 5;       // 上班後幾分鐘內不能打下班卡
 const EARLY_MIN = 30;     // 上班後幾分鐘內按下班，要先確認
 
 // ---------- 資料表 ----------
@@ -404,7 +405,7 @@ function api(action, a) {
 
 const mine_ = e => {
   const now = now_(), day = workDay_(e['工號'], now), r = rec_(e['工號'], day), m = e['角色'] === '員工' ? calcMonth_(e, now.ym) : null;
-  return { no: e['工號'], tel: tel_(e['手機']), left: active_(e) ? '' : e['離職日'], name: e['姓名'], role: e['角色'], must: e['須改密碼'] === '是' && !byLine_(e), line: byLine_(e) ? e['LINE名稱'] || 'LINE' : '', pw: !byLine_(e), ms: now.ms, date: now.date, day: day, type: dayType_(day), in: r ? r['上班'] : '', out: r ? r['下班'] : '', todo: m ? m.issues.filter(i => i.kind === 'punch').concat(m.gone.map(d => ({ date: d, kind: 'gone', text: '沒有打卡' }))).sort((x, y) => x.date < y.date ? -1 : 1) : [] };
+  return { no: e['工號'], tel: tel_(e['手機']), left: active_(e) ? '' : e['離職日'], name: e['姓名'], role: e['角色'], must: e['須改密碼'] === '是' && !byLine_(e), line: byLine_(e) ? e['LINE名稱'] || 'LINE' : '', pw: !byLine_(e), ms: now.ms, date: now.date, day: day, type: dayType_(day), in: r ? r['上班'] : '', out: r ? r['下班'] : '', until: r && r['上班'] && !r['下班'] ? now.ms + Math.max(0, WAIT_MIN - outMin_(r['上班'], now.time) + min_(r['上班'])) * 60000 : 0, todo: m ? m.issues.filter(i => i.kind === 'punch').concat(m.gone.map(d => ({ date: d, kind: 'gone', text: '沒有打卡' }))).sort((x, y) => x.date < y.date ? -1 : 1) : [] };
 };
 
 function todo_(now) {   // 上月和本月還沒月結的異常
@@ -518,6 +519,7 @@ const API_ = {
         if (r['下班']) fail_('今天已有下班紀錄，請改用「補打卡」申請上班時間');
         setTimes_(r, now.time, '');
       } else {
+        if (r['上班'] && !r['下班'] && outMin_(r['上班'], now.time) - min_(r['上班']) < WAIT_MIN) fail_('剛剛 ' + r['上班'] + ' 已打上班卡，可以去上班了。' + WAIT_MIN + ' 分鐘後才能打下班卡。');
         if (r['下班'] && !a.again) return { again: true, day: day, old: r['下班'], time: now.time };
         if (!r['下班'] && r['上班'] && !a.again && outMin_(r['上班'], now.time) - min_(r['上班']) < EARLY_MIN) return { early: true, in: r['上班'], time: now.time };   // 剛上班就按下班，先問一次，避免誤按
         const before = recText_(r), had = !!r['下班'];
