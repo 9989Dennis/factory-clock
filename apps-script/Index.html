@@ -31,15 +31,15 @@ input,select,textarea{display:block;width:100%;min-height:48px;margin-top:4px;pa
 #app{min-height:100%;display:flex;flex-direction:column}
 #bar{background:var(--deep);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 20px;min-height:60px}
 #bar b{font-size:18px}#bar button{min-height:44px;padding:0 12px;border-radius:10px;font-weight:700;color:#fff;background:#0A489F}
-#main{flex:1;width:100%;max-width:520px;margin:0 auto;padding:22px 20px 32px}
-#nav{position:sticky;bottom:0;display:flex;background:#fff;border-top:1px solid var(--line)}
+#main{flex:1;width:100%;max-width:520px;margin:0 auto;padding:22px 20px calc(100px + env(safe-area-inset-bottom))}
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 #nav button{flex:1;min-height:64px;font-weight:700;color:var(--sub);border-top:4px solid transparent}
 #nav button[aria-current]{color:var(--deep);border-top-color:var(--blue)}
 .num{display:inline-block;position:relative;top:-9px;min-width:26px;margin-left:3px;padding:0 7px;border-radius:12px;background:#C62828;color:#fff;font-size:16px;font-weight:700;font-style:normal;line-height:26px;text-align:center}
 .jump{display:flex;flex-wrap:wrap;margin-top:4px}.jump button{min-height:44px;margin-right:20px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media(min-width:900px){
  #app.boss{display:grid;grid-template:auto 1fr/200px 1fr}#app.boss #bar{grid-column:1/-1}
- #app.boss #nav{grid-area:2/1;position:static;flex-direction:column;border:0;border-right:1px solid var(--line);padding-top:14px}
+ #app.boss #nav{grid-area:2/1;position:sticky;top:0;bottom:auto;align-self:start;height:100vh;flex-direction:column;border:0;border-right:1px solid var(--line);padding-top:14px}
  #app.boss #nav button{flex:none;border:0;border-left:5px solid transparent;text-align:left;padding:0 20px;min-height:56px}#app.boss #nav button[aria-current]{border-left-color:var(--blue);background:var(--tint)}
  #app.boss #main{max-width:1120px;padding:30px 40px;margin:0}
  .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:0 48px}
