@@ -3,7 +3,7 @@
  * 所有時間、權限、薪水都在這裡判斷，手機畫面只負責顯示。
  * 名稱結尾有底線 _ 的函式，網頁無法直接呼叫。
  */
-const VERSION = '2.0.0-beta2';
+const VERSION = '2.0.0-beta3';
 const TZ = 'Asia/Taipei';
 const QR_SEC = 30;        // 門口 QR code 幾秒換一次
 const PASS_SEC = 300;     // 掃描後幾秒內要完成打卡
@@ -28,12 +28,14 @@ const TABLES_ = {
 };
 const DEFAULTS_ = {
   '工廠名稱': '我的工廠',
-  '上班時間': '08:00', '下班時間': '17:00', '休息開始': '12:00', '休息結束': '13:00',
+  '休息開始': '12:00', '休息結束': '13:00',
   '例假星期': '0', '休息日星期': '6',               // 0=星期日 … 6=星期六
   '加班倍率1': '4/3', '加班倍率2': '5/3', '加班倍率3': '8/3',
   '最低工資': '2026:29500:196,2027:30900:205',      // 年:月薪:時薪
   '國定假日': '2026-12-25,2027-01-01,2027-02-04,2027-02-05,2027-02-08,2027-02-09,2027-02-10,2027-03-01,2027-04-05,2027-04-06,2027-04-30,2027-06-09,2027-09-15,2027-09-28,2027-10-11,2027-10-25,2027-12-24,2027-12-31',
-  '網址': '', 'LIFF網址': ''
+  '網址': '', 'LIFF網址': '',
+  '進位分鐘': '0',                                  // 不足 0.5 小時的部分，超過幾分鐘就多計 0.5 小時
+  '補卡通知時間': '09:00'                           // 月薪人員前一天漏打卡，幾點以後用 LINE 通知；空白不通知
 };
 
 let G_ = {};   // 同一次執行內的暫存，避免重複讀試算表
@@ -98,7 +100,7 @@ function cfg_() {
   const o = Object.assign({}, DEFAULTS_);
   rows_('設定').forEach(r => { if (r['項目'] in DEFAULTS_) o[r['項目']] = r['內容']; });
   return G_.cfg = {
-    raw: o, name: o['工廠名稱'], s: min_(o['上班時間']), e: min_(o['下班時間']), b1: min_(o['休息開始']), b2: min_(o['休息結束']),
+    raw: o, name: o['工廠名稱'], up: Number(o['進位分鐘']) || 0, b1: min_(o['休息開始']), b2: min_(o['休息結束']),
     off: +o['例假星期'], rest: +o['休息日星期'], hol: o['國定假日'].split(',').filter(Boolean),
     m1: o['加班倍率1'], m2: o['加班倍率2'], m3: o['加班倍率3'],
     minWage: o['最低工資'].split(',').map(x => x.split(':').map(Number)).sort((a, b) => a[0] - b[0])
@@ -112,20 +114,20 @@ function dayType_(date) {
 }
 
 // ---------- 工時與薪水 ----------
-/** 一天的工時(分鐘)。提早到不計；休息時間不計；下班時間之後先列為加班。 */
+const UNIT_ = 30, DAY_ = 480;   // 最小單位 0.5 小時；一天 8 小時以內是正常工時
+/** 一天的工時(分鐘)。上下班時間不固定，照實際打卡計算：扣掉休息時間，以 0.5 小時為單位，平日超過 8 小時列為加班。 */
 function calcDay_(inT, outT, type, c) {
-  const z = { reg: 0, ot: 0, late: 0, early: 0, short: 0, total: 0 };
+  const z = { reg: 0, ot: 0, total: 0 };
   if (!inT || !outT) return z;
-  const from = Math.max(min_(inT), c.s), to = min_(outT);
-  const net = (a, b) => Math.max(0, b - a) - (b > a ? over_(a, b, c.b1, c.b2) : 0);
-  if (type !== '平日') { z.total = z.ot = net(from, to); return z; }
-  z.reg = net(from, Math.min(to, c.e));
-  z.ot = Math.max(0, to - Math.max(c.e, from));
-  z.total = z.reg + z.ot;
-  z.late = net(c.s, Math.min(from, c.e));
-  z.early = to < c.e ? net(Math.max(to, c.s), c.e) : 0;
-  z.short = net(c.s, c.e) - z.reg;
+  const a = min_(inT), b = min_(outT), net = Math.max(0, b - a - (b > a ? over_(a, b, c.b1, c.b2) : 0)), more = net % UNIT_;
+  z.total = net - more + (more > c.up ? UNIT_ : 0);
+  z.reg = type === '平日' ? Math.min(z.total, DAY_) : 0; z.ot = z.total - z.reg;
   return z;
+}
+/** 那天有沒有人上班。整廠沒有人打卡就當作停工，不算漏打卡。 */
+function worked_(date) {
+  if (!G_.worked) { G_.worked = {}; rows_('打卡').forEach(r => { if (r['上班'] || r['下班']) G_.worked[r['日期']] = 1; }); }
+  return !!G_.worked[date];
 }
 // 分數計算，避免 1.33、1.66 的誤差
 const F_ = (n, d) => ({ n: BigInt(n), d: BigInt(d || 1) });
@@ -141,17 +143,17 @@ const employed_ = (e, d) => d >= e['到職日'] && (!e['離職日'] || d <= e['�
 function calcMonth_(emp, ym) {
   const c = cfg_(), now = now_(), n = daysIn_(ym), hourly = emp['薪資制'] === '時薪', pay = Number(emp['薪資']);
   const recs = {}; rows_('打卡').forEach(r => { if (r['工號'] === emp['工號'] && r['日期'].slice(0, 7) === ym) recs[r['日期']] = r; });
-  const t = { reg: 0, wd1: 0, wd2: 0, r1: 0, r2: 0, r3: 0, short: 0, late: 0, early: 0, hol: 0, otAll: 0 };
-  const days = [], issues = [], warn = []; let active = 0, absent = 0, over12 = 0;
+  const t = { reg: 0, wd1: 0, wd2: 0, r1: 0, r2: 0, r3: 0, hol: 0, otAll: 0 };
+  const days = [], issues = [], warn = [], gone = []; let active = 0, over12 = 0;
   for (let i = 1; i <= n; i++) {
     const date = ym + '-' + pad_(i), r = recs[date], type = dayType_(date), on = employed_(emp, date);
     if (on) active++;
     if (!r || (!r['上班'] && !r['下班'] && !r['假日工資'])) {
-      const miss = on && type === '平日' && date < now.date; if (miss) absent++;
+      const miss = !hourly && on && type === '平日' && date < now.date && worked_(date); if (miss) gone.push(date);
       if (miss || type !== '平日') days.push({ date: date, type: type, in: '', out: '', reg: 0, ot: 0, st: miss ? '未打卡' : '' });
       continue;
     }
-    const d = calcDay_(r['上班'], r['下班'], type, c), row = { date: date, type: type, in: r['上班'], out: r['下班'], reg: d.reg, ot: d.ot, late: d.late, early: d.early, st: '', edited: false };
+    const d = calcDay_(r['上班'], r['下班'], type, c), row = { date: date, type: type, in: r['上班'], out: r['下班'], reg: d.reg, ot: d.ot, st: '', edited: false };
     const both = r['上班'] && r['下班'], holiday = type === '國定假日' || type === '例假';
     if (!both && (r['上班'] || r['下班'])) {
       row.st = r['上班'] ? (date === now.date ? '上班中' : '缺下班') : '缺上班';
@@ -161,8 +163,7 @@ function calcMonth_(emp, ym) {
       if (r['假日工資'] === '') { row.st = '待確認'; issues.push({ no: emp['工號'], name: emp['姓名'], date: date, kind: 'hol', text: type + '出勤 ' + hmText_(d.total) + '，請輸入工資' }); }
       else t.hol += Number(r['假日工資']);
     } else {
-      if (type === '平日') { t.reg += d.reg; t.short += d.short; t.late += d.late; t.early += d.early; }
-      if (d.late) row.st = '遲到'; else if (d.early) row.st = '早退';
+      if (type === '平日') t.reg += d.reg;
       if (d.ot) {
         if (r['加班確認'] !== '是') { row.st = '待確認'; row.wait = true; issues.push({ no: emp['工號'], name: emp['姓名'], date: date, kind: 'ot', min: d.ot, text: (type === '平日' ? '加班 ' : '休息日出勤 ') + hmText_(d.ot) + '，待確認' }); }
         else {
@@ -184,10 +185,7 @@ function calcMonth_(emp, ym) {
   let sum = F_(0);
   const add = (name, note, f) => { if (f.n !== BigInt(0)) { sum = fadd_(sum, f); lines.push({ name: name, note: note, v: fnum_(f) }); } };
   if (hourly) add('正常工時', hmText_(t.reg), part(t.reg, '1'));
-  else {
-    add('月薪', active < n ? '在職 ' + active + ' 天 / ' + n + ' 天' : '', F_(pay * active, n));
-    add('遲到早退扣薪', t.short + ' 分鐘', fmul_(part(t.short, '1'), F_(-1)));
-  }
+  else add('月薪', active < n ? '在職 ' + active + ' 天 / ' + n + ' 天' : '', F_(pay * active, n));
   add('平日加班 前 2 小時', hmText_(t.wd1) + ' × ' + c.m1, part(t.wd1, c.m1));
   add('平日加班 第 3 小時起', hmText_(t.wd2) + ' × ' + c.m2, part(t.wd2, c.m2));
   add('休息日 前 2 小時', hmText_(t.r1) + ' × ' + c.m1, part(t.r1, c.m1));
@@ -203,10 +201,10 @@ function calcMonth_(emp, ym) {
   if (pay < low) warn.push('低於 ' + ym.slice(0, 4) + ' 年最低工資 ' + (hourly ? '時薪 ' : '月薪 ') + low + ' 元');
   if (over12) warn.push('有 ' + over12 + ' 天工時超過 12 小時');
   if (t.otAll > 46 * 60) warn.push('本月加班 ' + hmText_(t.otAll) + '，超過 46 小時');
-  if (absent) warn.push('有 ' + absent + ' 個平日沒有打卡' + (hourly ? '' : '，月薪沒有自動扣除，請自行確認'));
+  if (gone.length) warn.push('有 ' + gone.length + ' 個平日沒有打卡，沒有扣薪');
   return {
     no: emp['工號'], tel: tel_(emp['手機']), items: items, name: emp['姓名'], type: emp['薪資制'], pay: pay, hour: hourly ? pay : pay / 240, reg: t.reg, wd: t.wd1 + t.wd2, rest: t.r1 + t.r2 + t.r3,
-    late: t.late, early: t.early, hol: t.hol, absent: absent, amount: fceil_(sum), lines: lines, days: days, issues: issues, warn: warn
+    hol: t.hol, absent: gone.length, gone: gone, amount: fceil_(sum), lines: lines, days: days, issues: issues, warn: warn
   };
 }
 const closed_ = ym => rows_('月結').filter(r => r['月份'] === ym);
@@ -220,15 +218,15 @@ function month_(ym) {
 // ---------- 打卡紀錄 ----------
 const rec_ = (no, date) => rows_('打卡').find(r => r['工號'] === no && r['日期'] === date);
 const recText_ = r => r ? '上班 ' + (r['上班'] || '無') + '，下班 ' + (r['下班'] || '無') : '';
-function saveRec_(r) {   // 存檔前更新日別和異常狀態，試算表上也看得懂
+function fillRec_(r) {   // 存檔前更新日別和異常狀態，試算表上也看得懂
   const type = r['日別'] = dayType_(r['日期']), d = calcDay_(r['上班'], r['下班'], type, cfg_()), s = [];
   if (!r['上班'] && r['下班']) s.push('缺上班');
   if (r['上班'] && !r['下班']) s.push(r['日期'] === now_().date ? '上班中' : '缺下班');
-  if (d.late) s.push('遲到 ' + d.late + ' 分'); if (d.early) s.push('早退 ' + d.early + ' 分');
   if ((type === '國定假日' || type === '例假') ? (d.total && r['假日工資'] === '') : (d.ot && r['加班確認'] !== '是')) s.push('待確認');
   r['異常狀態'] = s.join('、'); r['姓名'] = (emp_(r['工號']) || {})['姓名'] || '';
-  return put_('打卡', r);
+  return r;
 }
+const saveRec_ = r => put_('打卡', fillRec_(r));
 const newRec_ = (no, date) => ({ '編號': id_('P'), '工號': no, '日期': date, '上班': '', '下班': '', '加班確認': '', '核准加班分鐘': '', '假日工資': '' });
 function setTimes_(r, a, b) { if (r['上班'] !== a || r['下班'] !== b) { r['加班確認'] = ''; r['核准加班分鐘'] = ''; } r['上班'] = a; r['下班'] = b; if (a && b && min_(b) < min_(a)) fail_('下班時間不能早於上班時間'); }
 
@@ -335,6 +333,25 @@ function bot_(path, body) {
 }
 function botLeft_() { const q = bot_('message/quota'), u = bot_('message/quota/consumption'); if (!q || !u) fail_('連不到 LINE 官方帳號，請檢查 access token'); return q.type === 'none' ? null : Math.max(0, q.value - u.totalUsage); }
 
+/** 月薪人員漏打卡通知，一天檢查一次。由門口螢幕的定時更新帶動，不需要另外的 Google 權限。 */
+function remind_() {
+  const now = now_(), at = cfg_().raw['補卡通知時間'], KEY = 'REMIND_DAY'; prop_('secret');
+  if (!at || !G_.props.LINE_BOT || now.time < at || G_.props[KEY] === now.date) return;
+  const P = PropertiesService.getScriptProperties(), yes = daysAgo_(1);
+  const last = locked_(() => { const d = P.getProperty(KEY); if (d === now.date) return null; P.setProperty(KEY, now.date); return d || yes; });   // 先記下今天做過，不會重複發
+  if (last === null) return;
+  const from = last < daysAgo_(7) ? daysAgo_(7) : last, link = cfg_().raw['LIFF網址'] || url_(); let n = 0, bad = 0;   // 停了幾天沒開，最多補查 7 天
+  rows_('員工').filter(e => e['角色'] === '員工' && e['薪資制'] === '月薪' && active_(e) && e['LINE']).forEach(e => {
+    const L = []; [from.slice(0, 7), yes.slice(0, 7)].filter((x, i, a) => a.indexOf(x) === i && !closed_(x).length).forEach(ym => {
+      const m = calcMonth_(e, ym); m.gone.forEach(d => L.push([d, '沒有打卡'])); m.issues.filter(i => i.kind === 'punch').forEach(i => L.push([i.date, i.text]));
+    });
+    const T = L.filter(x => x[0] >= from && x[0] <= yes && !rows_('補打卡').some(f => f['工號'] === e['工號'] && f['日期'] === x[0] && f['狀態'] === '待審核')).sort((x, y) => x[0] < y[0] ? -1 : 1);
+    if (!T.length) return;
+    bot_('message/multicast', { to: [e['LINE']], messages: [{ type: 'text', text: '【' + cfg_().name + '】' + e['姓名'] + '，請補打卡：\n' + T.map(x => Number(x[0].slice(5, 7)) + '/' + Number(x[0].slice(8)) + ' ' + x[1]).join('\n') + '\n\n打開後按「申請補打卡」：\n' + link }] }) ? n++ : bad++;
+  });
+  if (n || bad) locked_(() => log_('系統', '漏打卡通知 ' + now.date, '', '已用 LINE 通知 ' + n + ' 人' + (bad ? '，' + bad + ' 人沒有成功' : ''), ''));
+}
+
 // ---------- 網頁入口 ----------
 /** LINE 裡的畫面（LIFF）放在別的網站，用這個入口呼叫 api。權限檢查和 api 完全相同。 */
 function doPost(e) {
@@ -374,7 +391,7 @@ function api(action, a) {
 
 const mine_ = e => {
   const now = now_(), r = rec_(e['工號'], now.date), m = e['角色'] === '員工' ? calcMonth_(e, now.ym) : null;
-  return { no: e['工號'], tel: tel_(e['手機']), left: active_(e) ? '' : e['離職日'], name: e['姓名'], role: e['角色'], must: e['須改密碼'] === '是' && !byLine_(e), line: byLine_(e) ? e['LINE名稱'] || 'LINE' : '', ms: now.ms, date: now.date, type: dayType_(now.date), in: r ? r['上班'] : '', out: r ? r['下班'] : '', todo: m ? m.issues.filter(i => i.kind === 'punch') : [], shift: cfg_().raw['上班時間'] + '–' + cfg_().raw['下班時間'] };
+  return { no: e['工號'], tel: tel_(e['手機']), left: active_(e) ? '' : e['離職日'], name: e['姓名'], role: e['角色'], must: e['須改密碼'] === '是' && !byLine_(e), line: byLine_(e) ? e['LINE名稱'] || 'LINE' : '', ms: now.ms, date: now.date, type: dayType_(now.date), in: r ? r['上班'] : '', out: r ? r['下班'] : '', todo: m ? m.issues.filter(i => i.kind === 'punch').concat(m.gone.map(d => ({ date: d, kind: 'gone', text: '沒有打卡' }))).sort((x, y) => x.date < y.date ? -1 : 1) : [] };
 };
 
 function todo_(now) {   // 上月和本月還沒月結的異常
@@ -448,6 +465,7 @@ const API_ = {
   },
   gate(a) {   // 門口螢幕：一次給 10 分鐘份的 QR code，短暫斷線也不會停
     if (!a.key || a.key !== prop_('gateKey')) fail_('門口網址已失效，請老闆在「設定」重新取得', 'GATE');
+    try { remind_(); } catch (x) { console.error('remind', x && x.stack || x); G_ = {}; }   // 通知失敗不能影響門口 QR code
     const now = now_(), w = Math.floor(now.ms / 1000 / QR_SEC), list = [];
     for (let i = 0; i < 20; i++) list.push([w + i, qrToken_(w + i)]);
     return { ms: now.ms, sec: QR_SEC, url: cfg_().raw['LIFF網址'] || url_(), list: list, factory: cfg_().name };
@@ -531,24 +549,24 @@ const API_ = {
   },
   askFix(a) {
     return locked_(() => {
-      const e = auth_(a.token, '員工', true), now = now_(), type = a.type === '下班' ? '下班' : '上班', why = clean_(a.reason, 100);
-      if (!okDate_(a.date) || !okTime_(a.time)) fail_('請填日期和時間');
-      if (a.date > now.date || (a.date === now.date && a.time > now.time)) fail_('不能申請未來的時間');
+      const e = auth_(a.token, '員工', true), now = now_(), both = a.type === '上下班', L = both ? [['上班', a.time], ['下班', a.time2]] : [[a.type === '下班' ? '下班' : '上班', a.time]], why = clean_(a.reason, 100);
+      if (!okDate_(a.date) || L.some(x => !okTime_(x[1]))) fail_('請填日期和時間');
+      if (both && a.time2 < a.time) fail_('下班時間不能早於上班時間');
+      if (a.date > now.date || (a.date === now.date && L.some(x => x[1] > now.time))) fail_('不能申請未來的時間');
       if (!employed_(e, a.date)) fail_('這天不在職');
       if (!why) fail_('請填原因');
       noClosed_(a.date);
-      if (rows_('補打卡').some(f => f['工號'] === e['工號'] && f['日期'] === a.date && f['類別'] === type && f['狀態'] === '待審核')) fail_('這筆已經申請過，等老闆審核中');
-      put_('補打卡', { '編號': id_('F'), '工號': e['工號'], '日期': a.date, '類別': type, '時間': a.time, '原因': why, '狀態': '待審核', '處理時間': '' });
+      if (rows_('補打卡').some(f => f['工號'] === e['工號'] && f['日期'] === a.date && L.some(x => x[0] === f['類別']) && f['狀態'] === '待審核')) fail_('這筆已經申請過，等老闆審核中');
+      L.forEach(x => put_('補打卡', { '編號': id_('F'), '工號': e['工號'], '日期': a.date, '類別': x[0], '時間': x[1], '原因': why, '狀態': '待審核', '處理時間': '' }));
       return {};
     });
   },
   // ----- 老闆 -----
   today(a) {
-    auth_(a.token, '老闆'); const now = now_(), d = okDate_(a.date) ? a.date : now.date, type = dayType_(d), c = cfg_();
+    auth_(a.token, '老闆'); const now = now_(), d = okDate_(a.date) ? a.date : now.date, type = dayType_(d);
     const list = rows_('員工').filter(e => e['角色'] === '員工' && e['狀態'] === '在職' && employed_(e, d)).map(e => {
-      const r = rec_(e['工號'], d) || {}, x = calcDay_(r['上班'], r['下班'], type, c), a1 = r['上班'], b1 = r['下班'];
-      const lateIn = type === '平日' && a1 && min_(a1) > c.s;
-      const st = a1 && b1 ? (x.late ? '遲到' : x.early ? '早退' : '已下班') : a1 ? (d < now.date ? '缺下班' : lateIn ? '遲到' : '上班中') : b1 ? '缺上班' : type !== '平日' ? '休息' : d < now.date ? '未打卡' : '還沒到';
+      const r = rec_(e['工號'], d) || {}, a1 = r['上班'], b1 = r['下班'];
+      const st = a1 && b1 ? '已下班' : a1 ? (d < now.date ? '缺下班' : '上班中') : b1 ? '缺上班' : type !== '平日' ? '休息' : d < now.date ? (e['薪資制'] === '月薪' && worked_(d) ? '未打卡' : '未上班') : '還沒打卡';
       return { no: e['工號'], tel: tel_(e['手機']), name: e['姓名'], in: a1 || '', out: b1 || '', st: st };
     });
     const todo = todo_(now);
@@ -618,7 +636,8 @@ const API_ = {
         const r = rec_(i.no, i.date); if (!r) fail_('找不到打卡紀錄'); noClosed_(i.date);
         const type = dayType_(i.date), ot = calcDay_(r['上班'], r['下班'], type, cfg_()).ot, m = Number(i.min);
         if (type === '國定假日' || type === '例假') fail_('假日出勤請輸入工資金額');
-        if (!Number.isInteger(m) || m < 0 || m > ot) fail_('加班分鐘要在 0 到 ' + ot + ' 之間');
+        if (!Number.isInteger(m) || m < 0 || m > ot) fail_('加班時數要在 0 到 ' + ot / 60 + ' 小時之間');
+        if (m % UNIT_) fail_('加班時數以 0.5 小時為單位');
         const before = r['加班確認'] === '是' ? '加班 ' + r['核准加班分鐘'] + ' 分' : '加班待確認';
         r['加班確認'] = '是'; r['核准加班分鐘'] = String(m); saveRec_(r);
         if (before !== '加班待確認' || m !== ot) log_(b['姓名'], '打卡 ' + i.no + ' ' + i.date, before, '加班 ' + m + ' 分（打卡 ' + ot + ' 分）', clean_(i.reason, 100) || '老闆確認加班');
@@ -788,8 +807,11 @@ const API_ = {
     return locked_(() => {
       const b = auth_(a.token, '老闆'), s = a.cfg || {}, o = {}, old = cfg_().raw;
       o['工廠名稱'] = clean_(s['工廠名稱'], 30) || fail_('請填工廠名稱');
-      ['上班時間', '休息開始', '休息結束', '下班時間'].forEach(k => { if (!okTime_(s[k])) fail_(k + '不正確'); o[k] = s[k]; });
-      if (!(o['上班時間'] <= o['休息開始'] && o['休息開始'] <= o['休息結束'] && o['休息結束'] <= o['下班時間'] && o['上班時間'] < o['下班時間'])) fail_('時間順序要是：上班、休息開始、休息結束、下班');
+      ['進位分鐘', '補卡通知時間'].forEach(k => { if (s[k] === undefined) s[k] = old[k]; });   // 舊畫面沒有這兩格
+      ['休息開始', '休息結束'].forEach(k => { if (!okTime_(s[k])) fail_(k + '不正確'); o[k] = s[k]; });
+      if (o['休息開始'] > o['休息結束']) fail_('休息結束不能早於休息開始');
+      if (!/^([0-9]|[12][0-9])$/.test(String(s['進位分鐘']).trim())) fail_('多計 0.5 小時的分鐘數，請填 0 到 29'); o['進位分鐘'] = String(s['進位分鐘']).trim();
+      if (s['補卡通知時間'] && !okTime_(s['補卡通知時間'])) fail_('通知時間不正確'); o['補卡通知時間'] = s['補卡通知時間'] || '';
       ['例假星期', '休息日星期'].forEach(k => { if (!/^[0-6]$/.test(s[k])) fail_(k + '不正確'); o[k] = String(s[k]); });
       if (o['例假星期'] === o['休息日星期']) fail_('例假和休息日不能是同一天');
       ['加班倍率1', '加班倍率2', '加班倍率3'].forEach(k => { const v = String(s[k]).replace(/\s/g, ''); if (!/^\d{1,3}(\/[1-9]\d{0,2})?$/.test(v)) fail_('加班倍率請用整數或分數，例如 4/3'); o[k] = v; });
@@ -808,7 +830,7 @@ const API_ = {
 const fixOut_ = f => ({ id: f['編號'], no: f['工號'], date: f['日期'], type: f['類別'], time: f['時間'], reason: f['原因'], st: f['狀態'] });
 
 // ---------- 試算表選單（只有開得了試算表的老闆能用） ----------
-function onOpen() { SpreadsheetApp.getUi().createMenu('打卡系統').addItem('安裝', 'setup').addItem('重設老闆密碼', 'resetBoss').addItem('設定 LINE 登入', 'setupLine').addItem('設定 LINE 官方帳號', 'setupBot').addToUi(); }
+function onOpen() { SpreadsheetApp.getUi().createMenu('打卡系統').addItem('安裝', 'setup').addItem('重設老闆密碼', 'resetBoss').addItem('設定 LINE 登入', 'setupLine').addItem('設定 LINE 官方帳號', 'setupBot').addItem('填入測試資料', 'fillTest').addItem('清除測試資料', 'clearTest').addToUi(); }
 /** 安裝：建立資料表和老闆帳號。重複執行不會清掉資料。 */
 function setup() {
   const ui = SpreadsheetApp.getUi();   // 從網頁呼叫會在這行失敗，所以外人無法執行
@@ -857,4 +879,76 @@ function install_() {
   const pw = randPw_(), e = { '工號': 'BOSS', '姓名': '老闆', '角色': '老闆', '到職日': now_().date, '狀態': '在職' };
   setPw_(e, pw, true); put_('員工', e);
   return pw;
+}
+
+// ---------- 測試資料（試算表選單） ----------
+const TEST_ = [   // 工號、姓名、薪資制、薪資、第幾天到職、第幾天離職
+  ['DEMO01', '測試陳志明', '時薪', 210, 0, 0], ['DEMO02', '測試林美惠', '月薪', 36000, 0, 0], ['DEMO03', '測試黃文雄', '月薪', 42000, 14, 0],
+  ['DEMO04', '測試王秀蘭', '時薪', 215, 0, 0], ['DEMO05', '測試張家豪', '時薪', 230, 0, 45]
+];
+const isTest_ = no => /^DEMO\d\d$/.test(no);
+const shift_ = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+function rewrite_(name, L) {   // 整張重寫，幾百列一次寫完
+  const cols = TABLES_[name], s = sheet_(name), old = s.getLastRow() - 1, n = Math.max(old, L.length); if (n < 1) return;
+  if (n + 1 > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), n + 1 - s.getMaxRows());
+  const v = []; for (let i = 0; i < n; i++) v.push(cols.map(c => !L[i] || L[i][c] === undefined || L[i][c] === null ? '' : String(L[i][c])));
+  s.getRange(2, 1, n, cols.length).setNumberFormat('@').setValues(v); delete G_[name]; delete G_.worked;
+}
+function testStart_(today) { return new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 3, 1)).toISOString().slice(0, 10); }
+function fillTest() {
+  const ui = SpreadsheetApp.getUi();   // 從網頁呼叫會在這行失敗
+  if (ui.alert('填入測試資料', '會做這些事：\n1. 先把「打卡」和「補打卡」備份成新分頁\n2. 刪除目前所有上下班紀錄和補打卡申請\n3. 新增 5 位「測試」員工，填入近 3 個月的紀錄\n4. 現有員工也填入紀錄，到職日暫時改成 3 個月前\n\n要開始嗎？', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+  try { const r = fillTest_(); ui.alert('完成，共 ' + r.n + ' 筆上下班紀錄。\n備份分頁：' + r.backup + '\n\n正式使用前，請按「清除測試資料」。'); } catch (x) { if (!x.user) throw x; ui.alert('沒有變動：' + x.message); }
+}
+function clearTest() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('清除測試資料', '會刪除 5 位「測試」員工，和填入的測試紀錄。\n現有員工的到職日會改回來，自己打的卡會保留。\n\n要開始嗎？', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+  try { const n = clearTest_(); ui.alert('已清除 ' + n + ' 筆測試紀錄。'); } catch (x) { if (!x.user) throw x; ui.alert('沒有變動：' + x.message); }
+}
+function noClosedSince_(from) { const c = rows_('月結').find(r => r['月份'] >= from.slice(0, 7)); if (c) fail_(c['月份'] + ' 已經月結，請先到「薪資」取消月結'); }
+function fillTest_() {
+  return locked_(() => {
+    const now = now_(), P = PropertiesService.getScriptProperties(), from = testStart_(now.date), end = shift_(now.date, -1), stamp = now.text.slice(0, 16).replace(/[-:]/g, '').replace(' ', '-');
+    prop_('secret'); noClosedSince_(from);
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), names = ['打卡', '補打卡'].map(t => { const b = '備份_' + t + '_' + stamp; if (ss.getSheetByName(b)) fail_('剛剛已經備份過，請 1 分鐘後再試'); sheet_(t).copyTo(ss).setName(b); return b; });
+    // 員工：測試員工重建；現有員工的到職日往前移，原本的日期另外記下來
+    const hires = JSON.parse(P.getProperty('TEST_HIRE') || '{}'), staff = rows_('員工').filter(e => !isTest_(e['工號'])), real = staff.filter(e => e['角色'] === '員工' && active_(e));
+    real.forEach(e => { if (e['到職日'] > from) { if (!hires[e['工號']]) hires[e['工號']] = [e['到職日'], from]; else hires[e['工號']][1] = from; e['到職日'] = from; } });
+    P.setProperty('TEST_HIRE', JSON.stringify(hires));
+    const demo = TEST_.map(t => ({ '工號': t[0], '姓名': t[1], '角色': '員工', '薪資制': t[2], '薪資': String(t[3]), '到職日': shift_(from, t[4]), '離職日': t[5] ? shift_(from, t[5]) : '', '狀態': '在職', '密碼': '-', '鹽': '-' }));
+    rewrite_('員工', staff.concat(demo));
+    const all = real.concat(demo), out = [], fix = [], months = [], forgot = {}; let k = 0;
+    for (let d = from; d <= end; d = shift_(d, 1)) {
+      const type = dayType_(d), ym = d.slice(0, 7), cur = ym === now.ym; if (months.indexOf(ym) < 0) months.push(ym);
+      const mode = months.length - 1;   // 0 旺季、1 一般、2 淡季
+      if (type === '例假' || (type === '國定假日' && !cur)) continue; k++;
+      if (mode === 2 && type === '平日' && k % 9 === 4) continue;   // 淡季有幾天整廠停工
+      all.forEach((e, i) => {
+        if (!employed_(e, d)) return; const h = (k * 7 + i * 13) % 20, w = e['薪資制'] === '月薪';
+        if (type === '休息日' && (mode !== 0 || (k + i) % 3)) return; if (type === '國定假日' && i !== all.length - 4) return;
+        if (!w && mode === 2 && h % 4 === 1) return;   // 淡季工讀生不是每天來
+        if (w && cur && type === '平日' && !forgot[i] && k % 9 === 5 + i % 3) { forgot[i] = 1; return; }   // 月薪每人有一天整天忘記打卡
+        const s = [450, 480, 540][mode] + h % 12 - 8, t = type === '平日' ? [1140 + h * 4, 1020 + (h % 5 ? h % 12 : 90), 930 + h * 3][mode] : 900 + h, r = newRec_(e['工號'], d);
+        r['編號'] = id_('D'); r['上班'] = pad_(Math.floor(s / 60)) + ':' + pad_(s % 60); r['下班'] = pad_(Math.floor(t / 60)) + ':' + pad_(t % 60);
+        if (cur && h === 3) { r['下班'] = ''; if (!fix.length) fix.push({ '編號': id_('D'), '工號': e['工號'], '日期': d, '類別': '下班', '時間': '17:00', '原因': '忘記打卡', '狀態': '待審核', '處理時間': '' }); }
+        const ot = calcDay_(r['上班'], r['下班'], type, cfg_()).ot; if (ot && !cur && type !== '國定假日') { r['加班確認'] = '是'; r['核准加班分鐘'] = String(ot); }
+        out.push(fillRec_(r));
+      });
+    }
+    rewrite_('打卡', out); rewrite_('補打卡', fix);
+    log_('老闆', '測試資料', '', '已填入 ' + out.length + ' 筆，備份：' + names.join('、'), '');
+    return { n: out.length, backup: names.join('、') };
+  });
+}
+function clearTest_() {
+  return locked_(() => {
+    const P = PropertiesService.getScriptProperties(), hires = JSON.parse(P.getProperty('TEST_HIRE') || '{}'), mine = r => /^D/.test(r['編號']) || isTest_(r['工號']), recs = rows_('打卡'), n = recs.filter(mine).length;
+    const first = recs.filter(mine).map(r => r['日期']).sort()[0]; if (first) noClosedSince_(first);
+    rewrite_('打卡', recs.filter(r => !mine(r))); rewrite_('補打卡', rows_('補打卡').filter(r => !mine(r)));
+    ['薪資項目', '對帳'].forEach(t => { const L = rows_(t); if (L.some(r => isTest_(r['工號']))) rewrite_(t, L.filter(r => !isTest_(r['工號']))); });
+    const staff = rows_('員工').filter(e => !isTest_(e['工號']));
+    staff.forEach(e => { const h = hires[e['工號']]; if (h && e['到職日'] === h[1]) e['到職日'] = h[0]; });   // 中途自己改過到職日的就不動
+    rewrite_('員工', staff); P.deleteProperty('TEST_HIRE'); log_('老闆', '測試資料', '', '已清除 ' + n + ' 筆', '');
+    return n;
+  });
 }
