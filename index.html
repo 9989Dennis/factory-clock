@@ -72,6 +72,8 @@ dialog{border:0;padding:22px 20px 26px;width:100%;max-width:520px;max-height:92%
 #load i{width:26px;height:26px;margin-right:12px;border:4px solid rgba(31,19,0,.25);border-top-color:#1F1300;border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 #load::after{content:"";position:absolute;left:0;bottom:0;height:6px;width:35%;background:#1F1300;animation:ld 1s infinite alternate ease-in-out}@keyframes ld{to{left:65%}}
 @media(prefers-reduced-motion:reduce){#load i,#load::after{animation:none}#load::after{width:100%}}
+/* 勾選清單 */
+.pk{display:flex;align-items:center;border-bottom:1px solid var(--line)}.pk .row{border:0}.pk>label,.pk>span{display:flex;align-items:center;flex:none;width:44px;min-height:52px;margin:0}.pk input{width:26px;height:26px;min-height:0;margin:0}.pk.all{margin-top:0;cursor:pointer}
 button.scan{display:block;width:100%}.ck{display:flex;align-items:flex-start;font-weight:400}.ck input{width:24px;height:24px;min-height:0;margin:0 10px 0 0;flex:none}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:10px;margin-top:12px}.card{border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}.card h1{font-size:20px}
 </style>
@@ -291,9 +293,10 @@ const VIEW = {
         : (bad ? '<div class="box" style="margin:0 0 12px">還有 ' + bad + ' 件異常，處理完才能月結。</div><button class="btn w" data-a="tab" data-v="today" style="margin-bottom:12px">去處理異常</button>' : '') + '<button class="btn" data-a="close"' + (bad || !m.canClose || !m.list.length ? ' disabled' : '') + '>月結</button>' + (m.canClose ? '' : '<p class="sub" style="margin-top:8px">下個月 1 日起才能月結。</p>') + '<button class="btn g" style="margin-top:12px" data-a="xlsx">匯出 Excel（試算）</button>') + '</div>';
   },
   set(d) {
-    const empRow = e => '<button class="row" data-a="emp" data-n="' + esc(e.no) + '"><span><b>' + esc(e.name) + '</b> <span class="sub">' + esc(e.tel || e.no) + '</span>' + (e.on ? (d.s.line ? '<span class="sub" style="display:block">' + (e.way === '密碼' ? '電腦打卡' : e.line ? 'LINE：' + esc(e.line) : '未綁定 LINE') + '</span>' : '') : '<span style="display:block">' + (e.rate ? '<span class="' + (e.rate === '可再找回' ? 'bl' : 'sub') + '">' + esc(e.rate) + '</span> ' : '') + '<span class="sub">' + esc(e.memo) + '</span></span>') + '</span><span class="r">' + e.type + ' ' + money(e.pay) + '</span></button>';
+    const empRow = e => '<button class="row" data-a="emp" data-n="' + esc(e.no) + '"><span><b>' + esc(e.name) + '</b> <span class="sub">' + esc(e.tel || e.no) + '</span>' + (e.on ? (d.s.line ? '<span class="sub" style="display:block">' + (e.way === '密碼' ? '電腦打卡' : e.line ? 'LINE：' + esc(e.line) : '未綁定 LINE') + '</span>' : '') + (e.leave ? '<span class="or" style="display:block">做到 ' + md(e.leave) + '</span>' : '') : '<span style="display:block">' + (e.rate ? '<span class="' + (e.rate === '可再找回' ? 'bl' : 'sub') + '">' + esc(e.rate) + '</span> ' : '') + '<span class="sub">' + esc(e.memo) + '</span></span>') + '</span><span class="r">' + e.type + ' ' + money(e.pay) + '</span></button>';
     const c = d.s.cfg, f = (k, t, x, h) => '<label>' + t + (h ? '<span class="sub" style="display:block;font-weight:400">' + h + '</span>' : '') + '<input data-k="' + k + '" value="' + esc(c[k]) + '" ' + (x || '') + '></label>', w = (k, t) => '<label>' + t + '<select data-k="' + k + '">' + [0, 1, 2, 3, 4, 5, 6].map(i => '<option value="' + i + '"' + (String(i) === c[k] ? ' selected' : '') + '>星期' + '日一二三四五六'[i] + '</option>').join('') + '</select></label>', ta = (k, t, h) => '<label>' + t + '<span class="sub" style="display:block;font-weight:400">' + h + '</span><textarea data-k="' + k + '" rows="4">' + esc(c[k].split(',').join('\n')) + '</textarea></label>';
-    return '<div class="cols"><div><h1>員工</h1>' + d.staff.filter(e => e.on).map(empRow).join('')+ '<button class="btn" style="margin-top:14px" data-a="emp">新增員工</button>' + (d.staff.some(e => !e.on) ? '<h2>已離職</h2>' + d.staff.filter(e => !e.on).sort((a, b) => (b.rate === '可再找回') - (a.rate === '可再找回')).map(empRow).join('') : '')
+    const on = t => d.staff.filter(e => e.on && e.type === t), W = on('時薪'), ckRow = e => '<div class="pk"><label><input type="checkbox" data-pk value="' + esc(e.no) + '" aria-label="勾選 ' + esc(e.name) + '"></label>' + empRow(e) + '</div>';
+    return '<div class="cols"><div><h1>員工（月薪）</h1>' + (on('月薪').map(empRow).join('') || '<p class="sub">沒有月薪員工。</p>') + '<h2>工讀生（時薪）</h2>' + (W.length ? '<label class="pk all"><span><input type="checkbox" id="pkall"></span>全選</label>' + W.map(ckRow).join('') + '<button class="btn w" style="margin-top:14px" id="pkend" data-a="endwork" disabled>結束工讀</button>' : '<p class="sub">沒有工讀生。</p>') + '<button class="btn" style="margin-top:14px" data-a="emp">新增員工</button>' + (d.staff.some(e => !e.on) ? '<h2>已離職</h2>' + d.staff.filter(e => !e.on).sort((a, b) => (b.rate === '可再找回') - (a.rate === '可再找回')).map(empRow).join('') : '')
       + '<h2>門口螢幕</h2>' + (d.s.gateUrl ? '<p>用門口的舊手機或平板打開這個網址。不要傳給員工，否則在家也看得到 QR code。</p><textarea id="gurl" readonly rows="3" aria-label="門口網址">' + esc(d.s.gateUrl) + '</textarea><button class="btn g" style="margin-top:10px" data-a="copy">複製門口網址</button>' : '<div class="box">還沒取得網址，請先部署成網頁應用程式。</div>') + '<button class="btn w" style="margin-top:10px" data-a="regate">更換門口網址</button>'
       + (B.liff ? '' : '<h2>打卡電腦</h2><p>給沒有手機的員工，用帳號密碼登入打卡。請在工廠的電腦按一次「登記」，其他電腦不能打卡。</p>' + (store.get('pc') ? '<p class="bl" style="margin-top:8px">這台電腦已登記</p>' : '<button class="btn g" style="margin-top:10px" data-a="setpc">登記這台電腦</button>') + '<button class="btn w" style="margin-top:10px" data-a="resetpc">取消所有打卡電腦</button>') + '</div>'
       + '<form data-f="cfg"><h2 style="margin-top:0;font-size:24px">規則</h2>' + f('工廠名稱', '工廠名稱', 'maxlength="30"') + '<div class="two">' + f('休息開始', '休息開始', 'type="time"') + f('休息結束', '休息結束', 'type="time"') + f('晚休開始', '晚餐休息開始', 'type="time"', '沒有就留空') + f('晚休結束', '晚餐休息結束', 'type="time"', '沒有就留空') + w('休息日星期', '休息日') + w('例假星期', '例假') + '</div>' + f('進位分鐘', '超過幾分鐘多計 0.5 小時', 'type="number" inputmode="numeric" min="0" max="29"', '工時以 0.5 小時為單位。填 0：有多做就多計。填 10：多 11 分鐘以上才多計，10 分鐘以內不計') + f('補卡通知時間', '漏打卡 LINE 通知時間', 'type="time"', '月薪人員前一天漏打卡，這個時間以後通知一次。清空就不通知。要先設定 LINE 官方帳號，門口螢幕也要開著')
@@ -335,7 +338,7 @@ function itemForm(no) {
 }
 function workDo(id) {
   const w = D.today.works.find(x => x.id === id), o = w.old; workDo.id = id;
-  sheet(esc(w.name), '<p class="sub">' + esc(w.tel) + '，LINE：' + esc(w.line) + '</p>' + (o ? '<div class="box"><b>以前來過：' + esc(o.name) + '</b><div>' + esc(o.from) + ' 到 ' + esc(o.to) + '</div><div>' + esc([o.rate, o.memo].filter(Boolean).join('，')) + '</div></div>' : '') + '<form data-f="work2"><label for="wp">時薪（元）</label><input id="wp" type="number" inputmode="numeric"><div class="two"><label>開始<input id="wh" type="date" value="' + srvD() + '"></label><label>結束<input id="we" type="date"></label></div><p class="sub" style="margin-top:10px">未滿 18 歲要另備法定代理人同意書和年齡證明。</p><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">核准</button></form><button class="btn w" style="margin-top:12px" data-a="nowork">不核准</button>');
+  sheet(esc(w.name), '<p class="sub">' + esc(w.tel) + '，LINE：' + esc(w.line) + '</p>' + (o ? '<div class="box"><b>以前來過：' + esc(o.name) + '</b><div>' + esc(o.from) + ' 到 ' + esc(o.to) + '</div><div>' + esc([o.rate, o.memo].filter(Boolean).join('，')) + '</div></div>' : '') + '<form data-f="work2"><label for="wp">時薪（元）</label><input id="wp" type="number" inputmode="numeric"><label for="wh">開始日期</label><input id="wh" type="date" value="' + srvD() + '"><p class="sub" style="margin-top:10px">未滿 18 歲要另備法定代理人同意書和年齡證明。</p><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:14px">核准</button></form><button class="btn w" style="margin-top:12px" data-a="nowork">不核准</button>');
 }
 function pollForm() {
   const d = D.ask, e = srvD();
@@ -438,6 +441,10 @@ const ACT = {
   cppoll: async () => { const t = $('ptxt'); try { await navigator.clipboard.writeText(t.value); shut(); say('已複製，請貼到 LINE 群組'); } catch (e) { t.focus(); t.select(); } },
   okline: (v, b) => run('doLine', { no: b.dataset.n, id: v, ok: true }), noline: (v, b) => run('doLine', { no: b.dataset.n, id: v, ok: false }),
   unline: () => { const no = empForm.no; ask('解除 LINE 綁定？', '解除後，這位員工要重新用 LINE 申請，核准前不能打卡。', '解除綁定', () => call('unLine', { no: no }).then(done)); },
+  endwork: () => {
+    const nos = picks().filter(x => x.checked).map(x => x.value), L = D.set.staff.filter(e => nos.indexOf(e.no) >= 0);
+    ask('結束 ' + L.length + ' 位工讀生？', '<b>' + esc(L.map(e => e.name).join('、')) + '</b><br>最後工作日之後不能再打卡。薪水照算，60 天內本人還能查看紀錄。', '結束工讀', () => call('endWork', { nos: nos, last: val('wl') }).then(r => done().then(() => say('已設定 ' + r.count + ' 人'))), '<label for="wl">最後工作日</label><input id="wl" type="date" value="' + srvD() + '">');
+  },
   okfix: v => run('doFix', { id: v, ok: true }), nofix: v => run('doFix', { id: v, ok: false }),
   okall: () => { const L = D.today.todo.filter(x => x.kind === 'ot'); ask('全部確認加班？', L.length + ' 筆，共 ' + hm(L.reduce((s, x) => s + x.min, 0)) + '，都照打卡時間計算。', '全部確認', () => call('okOt', { items: L.map(x => ({ no: x.no, date: x.date, min: x.min })) }).then(done)); },
   close: () => ask('月結 ' + ymT(D.pay.ym) + '？', (n => n ? '還有 ' + n + ' 人沒有確認對帳。' : '')(D.pay.list.filter(x => !x.rec || x.rec.st !== '已確認').length) + '月結後這個月的打卡和薪水會鎖住，不能再修改。', '月結', () => call('close', { ym: D.pay.ym }).then(done)),
@@ -452,7 +459,7 @@ async function run(a, d) { try { await call(a, d); await load(); } catch (e) { s
 const FORM = {
   apply: () => call('lineApply', { ticket: lineBack.t, no: val('ano') }).then(waiting, e => { if (e.code === 'LINE') login(e.msg); else throw e; }),
   work: () => call('workApply', { ticket: lineBack.t, name: val('wn'), tel: val('wt'), lineId: val('wl'), agree: $('wa').checked }).then(r => { shut(); if (me) { me = null; frame(); } waiting(r); }),
-  work2: () => call('doWork', { id: workDo.id, ok: true, pay: val('wp'), hire: val('wh'), leave: val('we') }).then(done),
+  work2: () => call('doWork', { id: workDo.id, ok: true, pay: val('wp'), hire: val('wh') }).then(done),
   rate: () => call('rate', { no: empForm.no, rate: val('rt'), memo: val('rm'), agree: !!($('ra') && $('ra').checked) }).then(done),
   item: () => call('addItem', { ym: D.pay.ym, to: val('it'), name: val('in'), num: val('iv') === '' ? 0 : +val('is') * +val('iv'), unit: val('iu') }).then(r => done().then(() => say('已新增，' + r.count + ' 人'))),
   poll: () => call('newPoll', { text: val('pt'), to: val('po'), ask: $('pa').checked, nos: Array.from($('pn').querySelectorAll('input:checked')).map(x => x.value), end: val('pe'), max: val('pm') }).then(done),
@@ -469,6 +476,13 @@ const FORM = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled || !ACT[b.dataset.a]) return; const p = ACT[b.dataset.a](b.dataset.v, b); if (p && p.then && b.isConnected) { b.disabled = true; p.catch(() => { }).then(() => { b.disabled = false; }); } });
 document.addEventListener('click', e => { if (e.target.closest('[data-line]')) store.set('line', (B.line.match(/[?&]nonce=(\w+)/) || [])[1] || ''); });
+const picks = () => [].slice.call(document.querySelectorAll('[data-pk]'));
+document.addEventListener('change', e => {   // 工讀生清單的勾選
+  const all = $('pkall'); if (!all || (e.target !== all && !e.target.hasAttribute('data-pk'))) return;
+  if (e.target === all) picks().forEach(x => { x.checked = all.checked; });
+  const n = picks().filter(x => x.checked).length; all.checked = n === picks().length; all.indeterminate = n > 0 && !all.checked;
+  $('pkend').disabled = !n; $('pkend').textContent = n ? '結束工讀（' + n + ' 人）' : '結束工讀';
+});
 document.addEventListener('change', e => { if (e.target.id === 'po') $('pn').hidden = e.target.value !== '指定'; if (e.target.id === 'ewy' && $('ewp')) $('ewp').hidden = !e.target.value; if (e.target.id === 'fk') { const t = e.target.value === '上下班'; $('fb').hidden = !t; $('fl').textContent = t ? '上班時間' : '時間'; } if (e.target.id === 'pa') $('pq').hidden = !e.target.checked; });
 document.addEventListener('submit', async e => {
   const f = e.target, k = f.dataset.f; if (!k) return; e.preventDefault(); const b = f.querySelector('button.btn'), er = f.querySelector('.err'); if (b.disabled) return; b.disabled = true; if (er) er.textContent = '';

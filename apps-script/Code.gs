@@ -248,7 +248,8 @@ const hmac_ = s => Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Sign
 function hashPw_(pw, salt) { let h = 'pw|' + salt + '|' + pw; for (let i = 0; i < 100; i++) h = hmac_(h + '|' + salt); return h; }
 function setPw_(e, pw, must) { e['鹽'] = Utilities.getUuid(); e['密碼'] = hashPw_(pw, e['鹽']); e['須改密碼'] = must ? '是' : ''; }
 function checkPw_(pw) { if (typeof pw !== 'string' || pw.length < 6 || pw.length > 50) fail_('密碼至少 6 個字'); }
-const active_ = e => e['狀態'] === '在職' && (!e['離職日'] || e['離職日'] >= now_().date);   // 過了離職日就自動停用
+/** 過了離職日就自動停用。最後一天的班可能過半夜，所以到隔天清晨才停。 */
+const active_ = e => { const now = now_(); return e['狀態'] === '在職' && (!e['離職日'] || e['離職日'] >= now.date || live_(e['離職日'], now)); };
 const daysAgo_ = n => Utilities.formatDate(new Date(now_().ms - n * 864e5), TZ, 'yyyy-MM-dd').slice(0, 10);
 const can_ = e => active_(e) || (!!e['離職日'] && e['離職日'] >= daysAgo_(VIEW_DAYS));   // 離職後 60 天內可以查看
 const emp_ = no => rows_('員工').find(e => e['工號'] === no);
@@ -514,6 +515,7 @@ const API_ = {
         if (!pcOk_(a.pc)) fail_('這台電腦的登記已取消，請老闆重新設定', 'PC');
       } else usePass_(a.pass, no);
       const day = type === '下班' ? workDay_(no, now, true) : now.date; noClosed_(day);
+      if (e['離職日'] && day > e['離職日']) fail_('最後工作日是 ' + e['離職日'] + '，不能再打卡');
       const r = rec_(no, day) || newRec_(no, day);
       if (type === '上班') {
         if (r['上班']) fail_('今天 ' + r['上班'] + ' 已打過上班卡');
@@ -688,16 +690,26 @@ const API_ = {
       if (a.ok) {
         const tel = tel_(w['手機']), pay = Number(a.pay);
         if (!Number.isInteger(pay) || pay <= 0 || pay > 10000) fail_('時薪請填整數');
-        if (!okDate_(a.hire) || !okDate_(a.leave) || a.leave < a.hire) fail_('請填開始和結束日期');
-        if (a.leave < now_().date) fail_('結束日期已經過了');
+        if (!okDate_(a.hire)) fail_('請填開始日期');
         if (byTel_(tel)) fail_('這個手機號碼已經有人使用'); if (rows_('員工').some(x => x['LINE'] === w['LINE'] && active_(x))) fail_('這個 LINE 已經有帳號');
         if (rows_('員工').some(x => x['LINE'] === w['LINE'] && x['離職日'] >= a.hire)) fail_('開始日期和上次打工的期間重疊');
         const low = minWage_(+a.hire.slice(0, 4))[2]; if (pay < low) fail_('低於 ' + a.hire.slice(0, 4) + ' 年最低時薪 ' + low + ' 元');
-        const e = { '工號': newNo_(), '角色': '員工', '姓名': w['姓名'], '薪資制': '時薪', '薪資': String(pay), '到職日': a.hire, '離職日': a.leave, '狀態': '在職', 'LINE': w['LINE'], 'LINE名稱': w['LINE名稱'], '手機': tel, 'LINE ID': w['LINE ID'], '同意保留': w['同意保留'] };
+        const e = { '工號': newNo_(), '角色': '員工', '姓名': w['姓名'], '薪資制': '時薪', '薪資': String(pay), '到職日': a.hire, '離職日': '', '狀態': '在職', 'LINE': w['LINE'], 'LINE名稱': w['LINE名稱'], '手機': tel, 'LINE ID': w['LINE ID'], '同意保留': w['同意保留'] };
         setPw_(e, Utilities.getUuid(), true); put_('員工', e);
       }
       w['狀態'] = a.ok ? '已核准' : '不核准'; put_('工讀申請', w); log_(b['姓名'], '工讀申請 ' + w['姓名'], '', w['狀態'], '');
       return out;
+    });
+  },
+  endWork(a) {   // 一次結束多位工讀生。全部檢查過才寫入，不會只做一半
+    return locked_(() => {
+      const b = auth_(a.token, '老闆'), nos = Array.isArray(a.nos) ? a.nos : [], last = a.last;
+      const L = rows_('員工').filter(e => nos.indexOf(e['工號']) >= 0 && e['角色'] === '員工' && e['薪資制'] === '時薪' && active_(e));
+      if (!nos.length) fail_('請先勾選工讀生'); if (L.length !== nos.length) fail_('名單有變動，請重新整理再勾選'); if (!okDate_(last)) fail_('請填最後工作日');
+      const names = f => L.filter(f).map(e => e['姓名']).join('、'), early = names(e => e['到職日'] > last); if (early) fail_('最後工作日不能早於到職日：' + early);
+      const P = rows_('打卡'), after = names(e => P.some(r => r['工號'] === e['工號'] && r['日期'] > last && (r['上班'] || r['下班']))); if (after) fail_('這些人在最後工作日之後還有打卡：' + after);
+      L.forEach(e => { const old = e['離職日']; e['離職日'] = last; put_('員工', e); log_(b['姓名'], '員工 ' + e['工號'], old ? '最後工作日 ' + old : '在職', '最後工作日 ' + last, '結束工讀'); });
+      return { count: L.length };
     });
   },
   rate(a) {   // 離職後的評價，只有老闆看得到
